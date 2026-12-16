@@ -26,14 +26,14 @@
   translate: calc(var(--mx) * -1.3cqw) calc(var(--my) * -1.7cqh);
   transition: translate .85s ease-out;
 }
-.cover::after {
+.cover-sky::after {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
   background: url('/grain.png');
   mix-blend-mode: soft-light;
-  opacity: .12;
+  opacity: .035;
 }
 .cover-name {
   --offset: min(8cqw, 13cqh);
@@ -195,12 +195,14 @@
   filter: drop-shadow(0 1px 2px #15132f99);
 }
 .card-cheer svg { width: 1.32em; color: #ffb8d7; }
-/* 卡套的镭射色只在反光带出现，中心保留照片肤色。 */
+/* 反光沿卡套边缘扫过，避开画面中上部的人像。 */
 .card-shine {
   background:
     linear-gradient(122deg, transparent 30%, #a6dcff18 34%, #fff7 38%, #ffbafd38 40%, #b1f8ff38 41%, #fff8bf19 43%, transparent 46% 53%, #fde9ff33 56%, transparent 64%) 0 0 / 260% 100%,
     linear-gradient(144deg, #fff5, transparent 24% 62%, #776de90a 70%, #fff3 95%);
   background-position: calc(6% + var(--mx) * 24% + var(--pull, 0) * 105%) 50%, center;
+  mask-image: radial-gradient(ellipse 56% 61% at 50% 39%, transparent 48%, #0002 70%, black);
+  opacity: .65;
   mix-blend-mode: screen;
   transition: background-position .4s ease-out;
 }

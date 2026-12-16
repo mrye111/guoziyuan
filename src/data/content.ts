@@ -41,15 +41,21 @@ export interface SeedMessage {
   text: string;
 }
 
-const photoName = (n: number) => `photo-${String(n).padStart(2, '0')}`;
-export const screenPhoto = (n: number) => `${import.meta.env.BASE_URL}photos/screen/${photoName(n)}.webp`;
+// 同名照片更新时与 index.html 的首屏预加载链接同步换版。
+const photoRevision = '20261217';
+function photoUrl(n: number, size: 'thumbs' | 'grid' | 'screen' | 'full' | '8k') {
+  const name = `photo-${String(n).padStart(2, '0')}`;
+  const ext = size === 'full' ? 'jpg' : 'webp';
+  return `${import.meta.env.BASE_URL}photos/${size}/${name}.${ext}?v=${photoRevision}`;
+}
+export const screenPhoto = (n: number) => photoUrl(n, 'screen');
 type PhotoSource = (typeof huyaPhotos)[number] & { second?: number; focusX?: number };
 const diaryPhoto = (n: number, caption: string, source?: PhotoSource) => ({
   src: screenPhoto(n),
-  thumbSrc: `${import.meta.env.BASE_URL}photos/thumbs/${photoName(n)}.webp`,
-  gridSrc: `${import.meta.env.BASE_URL}photos/grid/${photoName(n)}.webp`,
-  fullSrc: `${import.meta.env.BASE_URL}photos/full/${photoName(n)}.jpg`,
-  ultraSrc: `${import.meta.env.BASE_URL}photos/8k/${photoName(n)}.webp`,
+  thumbSrc: photoUrl(n, 'thumbs'),
+  gridSrc: photoUrl(n, 'grid'),
+  fullSrc: photoUrl(n, 'full'),
+  ultraSrc: photoUrl(n, '8k'),
   objectPosition: `${source?.focusX ?? 50}% 50%`,
   caption,
   source,

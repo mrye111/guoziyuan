@@ -104,12 +104,30 @@ function ViewerPhoto({ index, stage, advance }: {
   const pointers = useRef(new Map<number, Point>());
   const swipe = useRef<number | null>(null);
   const [scale, setScale] = useState(1);
+  const [pixelEdge, setPixelEdge] = useState(0);
   const [screenSrc, setScreenSrc] = useState<string>();
   const [fallback, setFallback] = useState<string>();
   const [quality, setQuality] = useState<'auto' | 'loading' | '8K'>('auto');
   const [error, setError] = useState('');
   const ultra = quality !== 'auto';
   const src = ultra ? photo.ultraSrc : fallback || screenSrc;
+
+  // 升档期间保留已加载的清晰预览，不回到总览的小缩略图。
+  function keepPreview() {
+    const current = image.current!;
+    if (current.naturalWidth) current.style.backgroundImage = `url("${current.currentSrc}")`;
+  }
+
+  useLayoutEffect(() => {
+    if (ultra || fallback || screenSrc !== photo.src || pixelEdge * scale <= 1600) return;
+    // 手势停稳再升至 4K，当前照片缩回或旋转屏幕时沿用已选清晰度。
+    const timer = window.setTimeout(() => {
+      if (stage.current?.closest('dialog[data-closing]')) return;
+      keepPreview();
+      setScreenSrc(photo.fullSrc);
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [pixelEdge, scale, screenSrc, fallback, ultra, photo, stage]);
 
   // 保持鼠标或双指中心下的像素位置。平移不触发 React 重绘。
   function zoom(value: number, focus?: Point, dx = 0, dy = 0) {
@@ -132,10 +150,10 @@ function ViewerPhoto({ index, stage, advance }: {
     const element = image.current!;
     const modal = frame.closest('dialog')!;
     const resize = () => {
-      // 依据实际显示的长边选择清晰度。放大和拖动不触发网络请求。
-      const edge = Math.max(frame.clientWidth, frame.clientHeight);
+      const edge = Math.max(frame.clientWidth, frame.clientHeight) * devicePixelRatio;
       if (!edge) return;
-      setScreenSrc(edge * devicePixelRatio > 1600 ? photo.fullSrc : photo.src);
+      setPixelEdge(edge);
+      setScreenSrc(current => current ?? (edge > 1600 ? photo.fullSrc : photo.src));
       zoom(view.current.scale);
     };
     const wheel = (event: WheelEvent) => {
@@ -161,6 +179,7 @@ function ViewerPhoto({ index, stage, advance }: {
       frame.removeEventListener('wheel', wheel);
       modal.removeEventListener('keydown', key);
       element.removeAttribute('src');
+      element.style.removeProperty('background-image');
     };
   }, [photo]);
 
@@ -185,26 +204,23 @@ function ViewerPhoto({ index, stage, advance }: {
   return (
     <>
       <div className="diary-tools" role="group" aria-label="照片清晰度和缩放">
-        <button className="diary-ultra" type="button" aria-pressed={ultra}
-          aria-label={ultra ? '退出 8K' : '查看 8K 高清图'}
+        <button className="diary-ultra" type="button" aria-pressed={ultra} aria-busy={quality === 'loading'}
+          aria-label={ultra ? '退出 8K 超分' : '查看 8K 超分图'}
+          title={ultra ? '退出 8K 超分' : '由原素材超分放大至长边 7680 像素'}
           onClick={() => {
-            const current = image.current!;
-            if (!ultra && current.naturalWidth) {
-              // 总览的缩略图已升级为清晰预览，等待超清图时保留这一级画质。
-              current.style.backgroundImage = `url("${current.currentSrc}")`;
-            }
+            if (!ultra) keepPreview();
             setError('');
             setQuality(ultra ? 'auto' : 'loading');
             if (ultra) zoom(1);
             else if (view.current.scale === 1) zoom(2);
-          }}>8K</button>
+          }}>8K 超分</button>
         <button type="button" aria-label="缩小" aria-disabled={scale === 1} onClick={() => zoom(scale / 2)}>−</button>
         <button type="button" className="diary-reset" aria-label="还原照片" onClick={() => zoom(1)}>
           {Number(scale.toFixed(1))}×
         </button>
         <button type="button" aria-label="放大" aria-disabled={scale === 12} onClick={() => zoom(scale * 2)}>+</button>
       </div>
-      <span className="diary-notice" role="status">{quality === 'loading' ? '正在加载 8K…' : error}</span>
+      <span className="diary-notice" role="status">{quality === 'loading' ? '正在加载 8K 超分图…' : error}</span>
       <div className="diary-stage" ref={stage} data-zoomed={scale > 1}
         onDoubleClick={event => zoom(scale > 1 ? 1 : 2, event.nativeEvent)}
         onPointerDown={event => {
@@ -225,15 +241,15 @@ function ViewerPhoto({ index, stage, advance }: {
         <img ref={image} draggable={false} fetchPriority="high" decoding="async" src={src} alt={photo.caption}
           onLoad={event => {
             const element = event.currentTarget;
-            element.style.removeProperty('background-image');
             stage.current!.style.setProperty('--ratio', String(element.naturalWidth / element.naturalHeight));
             if (ultra) setQuality('8K');
+            else element.style.removeProperty('background-image');
           }}
           onError={() => {
             if (ultra) {
               setQuality('auto');
               zoom(1);
-              setError('8K 加载失败，已恢复预览');
+              setError('8K 超分图加载失败，已恢复预览');
             } else if (src !== photo.thumbSrc) {
               setFallback(src === photo.fullSrc ? photo.src : photo.thumbSrc);
               setError('高清图加载失败，已显示预览');
