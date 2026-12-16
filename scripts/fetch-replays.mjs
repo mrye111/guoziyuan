@@ -56,6 +56,9 @@ async function main() {
   }
 
   // 按日期升序；同一天多场按标题里的时间（09点/12点/20点）升序
+  if (!all.length || all.length !== total || new Set(all.map(a => a.bvid)).size !== total) {
+    throw new Error("B 站返回的分页不完整，已保留本地录像");
+  }
   const streams = all
     .map((a) => ({
       date: dateFromTitle(a.title) || beijingDate(a.pubdate),

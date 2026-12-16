@@ -1,56 +1,76 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { content } from '../data/content';
 
-const LINKS = [
-  { href: '#calendar', label: '直播日历' },
-  { href: '#clips', label: '高能切片' },
-  { href: '#daily', label: '果子的日常' },
-  { href: '#memes', label: '表情包' },
-  { href: '#stars', label: '星光留言' },
+const chapters = [
+  ['top', '首页'], ['clips', '放映厅'], ['daily', '写真展馆'], ['timeline', '时光轴'], ['calendar', '直播日历'],
+  ['fanwall', '粉丝二创'], ['memes', '表情包'], ['stars', '星光留言'],
 ];
 
-export function Nav() {
-  const [scrolled, setScrolled] = useState(false);
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
+export function Brand() {
   return (
-    <header
-      className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${
-        scrolled ? 'bg-cream/80 backdrop-blur-xl border-b border-ink/8 shadow-[0_8px_32px_rgba(255,107,138,0.1)]' : ''
-      }`}
-    >
-      <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between">
-        <a href="#top" className="flex items-center gap-2 group shrink-0" aria-label="回到顶部">
-          <svg viewBox="0 0 100 100" className="w-7 h-7 transition-transform duration-300 group-hover:rotate-[20deg]" aria-hidden="true">
-            <polygon points="50,6 62,37 95,37 68,57 77,90 50,70 23,90 32,57 5,37 38,37" fill="#FF6FA5" stroke="#FF6FA5" strokeWidth="8" strokeLinejoin="round" />
-          </svg>
-          <span className="font-display text-xl tracking-wide whitespace-nowrap">果子园</span>
-        </a>
-        <nav className="flex items-center gap-1 sm:gap-2" aria-label="站内导航">
-          {LINKS.map((l) => (
-            <a
-              key={l.href}
-              href={l.href}
-              className="hidden md:inline-block px-3.5 py-2 rounded-full text-sm whitespace-nowrap text-ink/75 hover:text-pink hover:bg-pink/8 transition-colors"
-            >
-              {l.label}
-            </a>
-          ))}
-          <a
-            href={content.live.liveUrl}
-            target="_blank"
-            rel="noopener"
-            className="ml-1 px-4 py-2 rounded-full text-[13px] sm:text-sm font-medium whitespace-nowrap bg-pink text-white hover:bg-hotpink transition-colors shadow-[0_4px_16px_rgba(255,111,165,0.4)]"
-          >
-            去直播间
-          </a>
-        </nav>
-      </div>
-    </header>
+    <a className="brand" href="#top" aria-label="果子园首页">
+      <svg width="29" height="34" viewBox="0 0 32 36" aria-hidden="true">
+        <path fill="currentColor" d="M19 0Q17 17 32 18Q18 20 12 36Q15 20 0 18Q14 16 19 0"/>
+        <path fill="currentColor" d="M27 0Q27 6 32 6Q27 7 25 12Q26 7 21 6Q26 5 27 0"/>
+      </svg>
+      果子园
+    </a>
   );
+}
+
+export function Arrow({ angle = 0 }: { angle?: number }) {
+  return <svg width="21" height="21" viewBox="0 0 24 24" fill="none" style={{ transform: 'rotate(' + angle + 'deg)' }} aria-hidden="true">
+    <path d="M3 12h17m-7-7 7 7-7 7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+  </svg>;
+}
+
+export function Nav() {
+  const [active, setActive] = useState('top');
+  const [open, setOpen] = useState(false);
+  const [condensed, setCondensed] = useState(() => window.scrollY > 20);
+  const panel = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const elements = chapters.map(([id]) => document.getElementById(id)!);
+    const update = () => {
+      const page = document.documentElement;
+      const progress = scrollY / Math.max(1, page.scrollHeight - innerHeight);
+      setCondensed(scrollY > 20);
+      panel.current?.style.setProperty('--progress', String(progress));
+      const section = elements.filter(el => el?.getBoundingClientRect().top <= innerHeight * .33).pop();
+      setActive(progress > .99 ? 'stars' : section?.id ?? 'top');
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setOpen(false); toggle.current?.focus(); }
+    };
+    const target = elements.find(el => el?.id === location.hash.slice(1));
+    if (target && !scrollY) target.scrollIntoView({ behavior: 'instant' });
+    update();
+    const layout = new ResizeObserver(update);
+    layout.observe(document.body);
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    const head = panel.current!;
+    head.addEventListener('keydown', escape);
+    return () => {
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      layout.disconnect();
+      head.removeEventListener('keydown', escape);
+    };
+  }, []);
+  return <header className={'mast' + (condensed ? ' condensed' : '') + (open ? ' expanded' : '')} ref={panel}
+    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
+    onClick={e => { if ((e.target as Element).closest('a')) setOpen(false); }}>
+    <div className="wrap mast-inner">
+      <Brand/>
+      <a href={content.live.liveUrl} target="_blank" rel="noopener" className="to-live">
+        去直播间 <Arrow angle={-45}/>
+      </a>
+      <button className="chapter-toggle" ref={toggle} onClick={() => setOpen(!open)} aria-controls="chapters" aria-label={open ? '收起导航' : '展开导航'} aria-expanded={open}><i/><i/></button>
+      <nav id="chapters" aria-label="站内导航">
+        {chapters.map(([id, label]) => <a key={id} href={'#'+id} aria-current={active === id ? 'location' : undefined}>{label}</a>)}
+      </nav>
+    </div>
+  </header>;
 }

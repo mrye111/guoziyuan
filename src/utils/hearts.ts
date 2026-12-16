@@ -1,6 +1,6 @@
 /* 点击爆出爱心粒子（DOM 实现，与 3D 场景解耦） */
 
-const HEART_COLORS = ['#FF6FA5', '#FF4D8D', '#FFC95E', '#8B7CFF'];
+const HEART_COLORS = ['#ff78a7', '#ed477c', '#ebf4ff', '#889dff'];
 
 const heartPath =
   'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z';

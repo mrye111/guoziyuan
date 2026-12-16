@@ -1,88 +1,206 @@
-import { useEffect, useState } from 'react';
-import { content, type Clip } from '../data/content';
-import { useReveal } from '../hooks/useReveal';
-import { SectionHead } from './SectionHead';
+import { useRef, useState } from 'react';
+import biliClips from '../data/bili-clips.json';
+import { content, screenPhoto, type LiveStatus } from '../data/content';
+import { useNearScreen } from '../hooks/useReveal';
+import { replayLabel } from '../data/replays';
+import { Arrow } from './Nav';
+import { biliId, PlayButton, PlayIcon } from './BiliPlayer';
+import './cinema.css';
 
-export function Clips() {
-  const ref = useReveal<HTMLDivElement>();
-  const [playing, setPlaying] = useState<Clip | null>(null);
+interface Clip {
+  title: string;
+  author: string;
+  duration: string;
+  url: string;
+  cover?: string;
+  published?: string;
+}
 
-  useEffect(() => {
-    if (!playing) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPlaying(null);
-    window.addEventListener('keydown', onKey);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
-    };
-  }, [playing]);
+const pageSize = 8;
+const clips: Clip[] = biliClips;
+const seconds = (duration: string) => duration.split(':').reduce((n, part) => n * 60 + Number(part), 0);
+const latestFirst = (a: Clip, b: Clip) => (b.published || '').localeCompare(a.published || '');
+
+// 同一天优先提供能在站内播放的回放，避免跳到更早的 B 站录像。
+const lastStream = content.streams.at(-1);
+const replay = content.streams.find(item => item.date === lastStream?.date && biliId(item.url)) ?? lastStream;
+
+function pickClips() {
+  const byId = new Map(clips.map(item => [biliId(item.url), item]));
+  const pins = [...new Set(content.pinnedClips.map(id => id.trim()))]
+    .map(id => byId.get(id))
+    .filter(item => item !== undefined);
+  // 采集数据只精确到日期，同日优先选短片，两个自动席位尽量来自不同作者。
+  const recent = [...clips].sort((a, b) => latestFirst(a, b) || seconds(a.duration) - seconds(b.duration));
+  const first = pins[0] ?? recent[0];
+  if (!first) return [];
+  const second = pins[1] ?? recent.find(item => item.author !== first.author) ?? recent.find(item => item.url !== first.url);
+  return second ? [first, second] : [first];
+}
+
+const highlights = pickClips();
+
+function Spotlight({ status, near }: { status: LiveStatus | null; near: boolean }) {
+  const video = status?.isLive ? undefined : replay;
+  const title = video ? replayLabel(video) : status?.roomName || '果子的直播间';
+  const embedded = video && biliId(video.url);
+  const poster = (
+    <>
+      <img src={near ? screenPhoto(4) : undefined} alt="" decoding="async" />
+      <span className="cinema-feature-copy">
+        <span className="cinema-feature-meta">
+          {video ? (
+            <>最近回放 <time dateTime={video.date}>{video.date.replaceAll('-', '.')}</time> {embedded ? 'B 站' : '虎牙'}</>
+          ) : (
+            status?.isLive ? '虎牙正在直播' : '去虎牙直播间'
+          )}
+        </span>
+        <strong>{title}</strong>
+      </span>
+      <span className="cinema-feature-action">{embedded ? <PlayIcon /> : <Arrow angle={-45} />}</span>
+    </>
+  );
+  if (video && embedded) {
+    return (
+      <PlayButton video={video} className="cinema-feature" label={`播放 B 站回放 ${video.date}《${title}》`}>
+        {poster}
+      </PlayButton>
+    );
+  }
+  return (
+    <a className="cinema-feature" href={video?.url ?? content.live.liveUrl} title={title}
+      target="_blank" rel="noopener noreferrer">
+      {poster}
+    </a>
+  );
+}
+
+function ClipCard({ item, near = true }: { item: Clip; near?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <PlayButton className="cinema-link" video={item}
+      label={'播放切片《' + item.title + '》 · ' + item.author + ' · ' + item.duration}>
+      <span className="cinema-cover">
+        {near && item.cover && !failed ? (
+          <img src={item.cover} referrerPolicy="no-referrer" alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+        ) : (
+          <i aria-hidden="true">Guozi</i>
+        )}
+        <span className="cinema-duration">{item.duration}</span>
+        <span className="cinema-open"><PlayIcon/></span>
+      </span>
+      <span className="cinema-name">{item.title}</span>
+      <span className="cinema-byline"><span>{item.author}</span>
+        {item.published && <time dateTime={item.published}>{item.published}</time>}
+      </span>
+    </PlayButton>
+  );
+}
+
+function ClipLibrary() {
+  const library = useRef<HTMLDetailsElement>(null);
+  const [query, setQuery] = useState('');
+  const [order, setOrder] = useState('latest');
+  const [page, setPage] = useState(0);
+  const keywords = query.toLowerCase().trim().split(/\s+/);
+  const matches = clips.filter(item => {
+    const text = (item.title + ' ' + item.author).toLowerCase();
+    return keywords.every(word => text.includes(word));
+  });
+  matches.sort((a, b) => {
+    if (order === 'shortest') return seconds(a.duration) - seconds(b.duration);
+    if (order === 'longest') return seconds(b.duration) - seconds(a.duration);
+    return latestFirst(a, b);
+  });
+  const pages = Math.ceil(matches.length / pageSize);
+  const current = Math.min(page, Math.max(0, pages - 1));
+  const start = current * pageSize;
+  const search = (value: string) => { setQuery(value); setPage(0); };
+  const changePage = (index: number) => {
+    setPage(index);
+    if (library.current && library.current.getBoundingClientRect().top < 0) {
+      library.current.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  };
 
   return (
-    <section id="clips" className="py-24 md:py-32 bg-surface">
-      <div className="max-w-6xl mx-auto px-5">
-        <SectionHead tag="Highlight Clips" title="高能切片" sub="错过直播？来这里补课名场面" accent="#B583F0" />
-        <div ref={ref} className="reveal grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {content.clips.map((c) => (
-            <button
-              key={c.src}
-              type="button"
-              onClick={() => setPlaying(c)}
-              aria-label={`播放切片：${c.title}`}
-              className="group text-left rounded-3xl overflow-hidden bg-card border border-ink/8 transition-all duration-200 hover:-translate-y-1.5 hover:border-pink/40 hover:shadow-[0_16px_44px_rgba(255,107,138,0.22)]"
-            >
-              <div className="relative aspect-video bg-ink/5">
-                <img src={c.cover} alt={`切片封面：${c.title}`} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
-                <span className="absolute bottom-2.5 right-2.5 rounded-md bg-ink/65 backdrop-blur px-2 py-0.5 text-[11px] text-cream/90 tabular-nums">
-                  {c.duration}
-                </span>
-                <span className="absolute inset-0 flex items-center justify-center">
-                  <span className="w-12 h-12 rounded-full bg-white/90 text-hotpink flex items-center justify-center shadow-lg transition-transform duration-200 group-hover:scale-115">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" className="ml-0.5" aria-hidden="true">
-                      <path d="M8 5.14v13.72c0 .8.87 1.3 1.56.88l10.5-6.86a1.02 1.02 0 0 0 0-1.76L9.56 4.26A1.02 1.02 0 0 0 8 5.14Z" />
-                    </svg>
-                  </span>
-                </span>
-              </div>
-              <div className="p-4">
-                <h3 className="text-[15px] font-medium leading-relaxed line-clamp-2">{c.title}</h3>
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* 站内播放器 */}
-      {playing && (
-        <div
-          className="fixed inset-0 z-[80] bg-ink/75 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8"
-          onClick={() => setPlaying(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`播放切片：${playing.title}`}
-        >
-          <div className="w-full max-w-4xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-start justify-between gap-4 mb-3">
-              <p className="text-cream/95 text-sm sm:text-base font-medium leading-relaxed">{playing.title}</p>
-              <button
-                type="button"
-                onClick={() => setPlaying(null)}
-                aria-label="关闭播放器"
-                className="shrink-0 w-9 h-9 rounded-full bg-white/15 text-cream text-lg leading-none hover:bg-white/30 transition-colors"
-              >
-                ×
-              </button>
-            </div>
-            <video
-              src={playing.src}
-              controls
-              autoPlay
-              playsInline
-              className="w-full aspect-video bg-black rounded-2xl shadow-2xl"
-            />
+    <details className="cinema-library" ref={library} onToggle={event => {
+      const panel = event.currentTarget;
+      const target = panel.open ? panel : panel.closest('section');
+      target?.scrollIntoView({ block: 'start' });
+    }}>
+      <summary>
+        <span className="cinema-expand">浏览全部切片</span>
+        <span className="cinema-collapse">收起切片</span>
+        <Arrow angle={90} />
+      </summary>
+      <div className="cinema-catalog">
+        <header className="cinema-heading">
+          <span role="status">
+            {query.trim() ? `找到 ${matches.length} 条` : `哔哩哔哩 · ${clips.length} 条切片`}
+          </span>
+          <div className="cinema-tools">
+            <label className="cinema-search">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+              </svg>
+              <input type="search" aria-label="搜索 B 站切片标题或作者" placeholder="搜索标题或 UP 主"
+                value={query} onChange={event => search(event.target.value)} />
+            </label>
+            <select aria-label="切片排序" value={order} onChange={event => { setOrder(event.target.value); setPage(0); }}>
+              <option value="latest">最新发布</option>
+              <option value="shortest">时长从短到长</option>
+              <option value="longest">时长从长到短</option>
+            </select>
           </div>
+        </header>
+        {matches.length ? (
+          <div className="cinema-layout" key={current}>
+            {matches.slice(start, start + pageSize).map(item => <ClipCard key={item.url} item={item}/>)}
+          </div>
+        ) : (
+          <p className="cinema-empty">没有匹配的切片。<button type="button" onClick={() => search('')}>查看全部</button></p>
+        )}
+        {pages > 1 && (
+          <nav className="cinema-pages" aria-label="切片分页">
+            <button type="button" aria-label="上一页切片" disabled={current === 0} onClick={() => changePage(current - 1)}><Arrow angle={180}/></button>
+            <label>
+              <select aria-label="跳转到切片页码" value={current} onChange={event => changePage(Number(event.target.value))}>
+                {Array.from({length: pages}, (_, i) => <option key={i} value={i}>第 {i + 1} 页</option>)}
+              </select>
+              <span aria-live="polite"> / 共 {pages} 页</span>
+            </label>
+            <button type="button" aria-label="下一页切片" disabled={current + 1 === pages} onClick={() => changePage(current + 1)}><Arrow/></button>
+          </nav>
+        )}
+      </div>
+    </details>
+  );
+}
+
+export function Clips({ status }: { status: LiveStatus | null }) {
+  const [section, near] = useNearScreen<HTMLElement>(140);
+  return (
+    <section ref={section} id="clips" className="cinema" aria-labelledby="cinema-heading">
+      <div className="wrap">
+        <header className="cinema-heading">
+          <div>
+            <p className="cinema-tag"><span>01</span> / &nbsp;ON SCREEN</p>
+            <h2 id="cinema-heading">放映厅</h2>
+          </div>
+          <a href="#calendar">直播日历 <Arrow angle={90} /></a>
+        </header>
+        <div className="cinema-stage">
+          <Spotlight status={status} near={near} />
+          {highlights.length > 0 && (
+            <div className="cinema-picks">
+              <h3>高能切片</h3>
+              {highlights.map(item => <ClipCard key={item.url} item={item} near={near} />)}
+            </div>
+          )}
         </div>
-      )}
+        {clips.length > 0 && <ClipLibrary />}
+      </div>
     </section>
   );
 }

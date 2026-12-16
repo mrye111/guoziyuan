@@ -1,6 +1,10 @@
 /* 站点全部内容配置 —— 改内容只动这个文件
    （streams 回放列表由脚本每日自动更新；开播状态是 public/live-status.json 运行时获取） */
 import streamsData from './streams.json';
+import extraReplays from './bili-streams.json';
+import huya from './huya-streams.json';
+import huyaPhotos from './huya-photos.json';
+import huyaFrames from './huya-frames.json';
 
 export interface LiveStatus {
   isLive: boolean;
@@ -19,32 +23,17 @@ export interface StreamDay {
   url: string;
 }
 
-export interface Clip {
-  title: string;
-  /** 显示用时长，如 "2:13" */
-  duration: string;
-  /** 本地视频地址（public/clips/，视频不进 git） */
-  src: string;
-  /** 封面图（ffmpeg 从视频 30% 处截取） */
-  cover: string;
-}
-
 export interface Photo {
   src: string;
+  thumbSrc: string;
   caption: string;
 }
 
 export interface Meme {
   src: string;
+  preview?: string;
   top?: string;
   bottom?: string;
-}
-
-export interface FanWork {
-  author: string;
-  theme: 'pink' | 'violet' | 'amber';
-  fruit: 'apple' | 'peach' | 'strawberry';
-  ratio: '4:3' | '1:1' | '3:4';
 }
 
 export interface SeedMessage {
@@ -52,11 +41,29 @@ export interface SeedMessage {
   text: string;
 }
 
-const photo = (n: number) => `${import.meta.env.BASE_URL}photos/photo-${String(n).padStart(2, '0')}.jpg`;
-const meme = (n: number, ext: 'gif' | 'jpg') => `${import.meta.env.BASE_URL}memes/meme-${String(n).padStart(2, '0')}.${ext}`;
-const clip = (n: number) => ({
-  src: `${import.meta.env.BASE_URL}clips/clip-${String(n).padStart(2, '0')}.mp4`,
-  cover: `${import.meta.env.BASE_URL}clips/cover-${String(n).padStart(2, '0')}.jpg`,
+const photoName = (n: number) => `photo-${String(n).padStart(2, '0')}`;
+export const screenPhoto = (n: number) => `${import.meta.env.BASE_URL}photos/screen/${photoName(n)}.webp`;
+type PhotoSource = (typeof huyaPhotos)[number] & { second?: number; focusX?: number };
+const diaryPhoto = (n: number, caption: string, source?: PhotoSource) => ({
+  src: screenPhoto(n),
+  thumbSrc: `${import.meta.env.BASE_URL}photos/thumbs/${photoName(n)}.webp`,
+  gridSrc: `${import.meta.env.BASE_URL}photos/grid/${photoName(n)}.webp`,
+  fullSrc: `${import.meta.env.BASE_URL}photos/full/${photoName(n)}.jpg`,
+  ultraSrc: `${import.meta.env.BASE_URL}photos/8k/${photoName(n)}.webp`,
+  objectPosition: `${source?.focusX ?? 50}% 50%`,
+  caption,
+  source,
+});
+const stills = huyaFrames.map(item => diaryPhoto(item.number, item.caption, item));
+const train = stills.find(photo => photo.source?.number === 49)!;
+const lights = stills.find(photo => photo.source?.number === 51)!;
+const wink = stills.find(photo => photo.source?.number === 52)!;
+
+const meme = (n: number, ext: 'gif' | 'jpg' | 'webp') => `${import.meta.env.BASE_URL}memes/meme-${String(n).padStart(2, '0')}.${ext}`;
+const animatedMeme = (n: number, bottom: string): Meme => ({
+  src: meme(n, 'gif'),
+  preview: meme(n, 'webp'),
+  bottom,
 });
 
 const HUYA_URL = 'https://www.huya.com/158924';
@@ -64,77 +71,81 @@ const DOUYIN_URL =
   'https://www.douyin.com/user/MS4wLjABAAAAwtjsL_j2iIWoyrQQfUXytyr97lmDiauG2yZ8wPWdJRHsOjUhH_9d_R1CLPx66cTH?from_tab_name=main';
 
 export const content = {
+  music: {
+    title: '恋爱频率',
+    artist: 'Sasablue',
+    src: `${import.meta.env.BASE_URL}music/love-frequency.mp3`,
+  },
+
   live: {
     liveUrl: HUYA_URL,
   },
 
-  /* 历史直播记录：有记录的日子会在月历上标粉，点击看回放
-     数据来自 B站录像合集，scripts/fetch-replays.mjs 每日自动同步 */
-  streams: streamsData as StreamDay[],
+  // 放映厅按顺序展示前两个有效 BV 号，空位从近期切片自动补齐。
+  pinnedClips: [] as string[],
 
-  /* 高能切片：本地视频（果子素材/高能切片），点击卡片站内播放 */
-  clips: [
-    { title: '果子大资庄园游龙记，一来就拉着姿态跳新宝岛', duration: '2:13', ...clip(1) },
-    { title: '果子小黑子露出鸡脚了，直播间跳鸡你太美', duration: '1:26', ...clip(2) },
-    { title: '果子生涯首哭，被弹幕吓哭了，像极了犯错事的小孩子', duration: '8:20', ...clip(3) },
-    { title: '姿态意外发现果子捂嘴变得巨好看，锐评捂嘴变田曦薇', duration: '1:30', ...clip(4) },
-    { title: '姿态果子互相全力打对方一拳，姿态手都红了', duration: '4:11', ...clip(5) },
-    { title: '果子问 AJ 怎么对待弹幕指挥，AJ：听大哥指挥', duration: '1:13', ...clip(6) },
-  ] as Clip[],
+  /* 历史直播记录：有记录的日子会在月历上标粉，点击看回放
+     虎牙录像、B 站纯净流与弹幕版分别保留 */
+  streams: Array.from(new Map([...streamsData, ...extraReplays, ...huya].map(item =>
+    [item.url.replace(/\/$/, ''), item])).values()).sort((a, b) => a.date.localeCompare(b.date)),
 
   /* Hero 照片轮播（精选） */
   heroPhotos: [
-    { src: photo(18), caption: '女仆果的 wink 暴击' },
-    { src: photo(3), caption: '直播间的眼镜果' },
-    { src: photo(15), caption: '营业中的爱豆果' },
-    { src: photo(16), caption: '赛道酷盖果' },
-    { src: photo(4), caption: '和狗狗们的一天' },
-    { src: photo(14), caption: '街头卫衣果' },
-    { src: photo(1), caption: '今日份自拍' },
-  ] as Photo[],
+    diaryPhoto(23, '眼镜和双麻花辫'),
+    lights,
+    diaryPhoto(15, '镜头前的剪刀手'),
+    diaryPhoto(16, '赛道旁的风'),
+    train,
+    diaryPhoto(14, '出门走一走'),
+  ],
+  winkPhoto: wink,
+  profileFilm: [train, wink, lights],
 
   /* 果子的日常（真人照片墙） */
   photos: [
-    { src: photo(3), caption: '眼镜果出击' },
-    { src: photo(4), caption: '和狗狗们的一天' },
-    { src: photo(1), caption: '直播前的自拍' },
-    { src: photo(2), caption: '慵懒午后' },
-    { src: photo(5), caption: '今日份营业' },
-    { src: photo(6), caption: '奶茶续命中' },
-    { src: photo(7), caption: '排练室打卡' },
-    { src: photo(8), caption: '宅家日记' },
-    { src: photo(9), caption: '草莓味下午' },
-    { src: photo(10), caption: '晚安电台' },
-    { src: photo(11), caption: '下班路上' },
-    { src: photo(12), caption: '周末碎片' },
-  ] as Photo[],
+    ...stills,
+    diaryPhoto(18, '女仆果的 wink'),
+    diaryPhoto(15, '镜头前的剪刀手'),
+    diaryPhoto(16, '赛道旁的风'),
+    diaryPhoto(4, '歪头看镜头'),
+    diaryPhoto(3, '戴上白帽子'),
+    diaryPhoto(6, '拉近一点'),
+    diaryPhoto(7, '短袖和条纹领带'),
+    diaryPhoto(8, '冬天的围巾'),
+    diaryPhoto(9, '夜里的餐厅'),
+    diaryPhoto(10, '夜晚的草地'),
+    diaryPhoto(11, '灯下的侧脸'),
+    diaryPhoto(12, '木门边的午后'),
+    diaryPhoto(13, '车窗前'),
+    diaryPhoto(14, '出门走一走'),
+    diaryPhoto(1, '今天的自拍'),
+    diaryPhoto(2, '晚安'),
+    diaryPhoto(17, '打个招呼'),
+    diaryPhoto(23, '眼镜和双麻花辫'),
+    diaryPhoto(19, '酷酷的猫耳'),
+    diaryPhoto(20, '镜头边的白帽子'),
+    diaryPhoto(21, '夜色'),
+    diaryPhoto(22, '游乐园发箍'),
+    diaryPhoto(5, '和小狗在一起'),
+    diaryPhoto(24, '托腮听你说'),
+    ...huyaPhotos.map(item => diaryPhoto(item.number, item.caption, item)),
+  ],
 
-  /* 表情包广场·内置表情包（粉丝群真实素材，GIF 直接播放） */
+  /* 内置动图的同名 WebP 为首帧，悬停或打开大图时加载 GIF。 */
   memes: [
-    { src: meme(1, 'gif'), bottom: '气鼓鼓' },
-    { src: meme(2, 'gif'), bottom: '盯——' },
-    { src: meme(3, 'gif'), bottom: '高冷果' },
-    { src: meme(4, 'gif'), bottom: '小小的眼睛大大的疑惑' },
-    { src: meme(5, 'gif'), bottom: '小丑竟是我自己' },
+    animatedMeme(1, '气鼓鼓'),
+    animatedMeme(2, '盯——'),
+    animatedMeme(3, '高冷果'),
+    animatedMeme(4, '小小的眼睛大大的疑惑'),
+    animatedMeme(5, '小丑竟是我自己'),
     { src: meme(6, 'jpg'), bottom: '刚睡醒' },
     { src: meme(7, 'jpg') },
     { src: meme(8, 'jpg') },
     { src: meme(9, 'jpg') },
   ] as Meme[],
 
-  fanwall: {
-    tip: '想上墙？投稿到',
-    email: 'guoziyuan@example.com',
-    works: [
-      { author: '桃桃乌龙', theme: 'pink', fruit: 'peach', ratio: '4:3' },
-      { author: '一颗小苹果', theme: 'violet', fruit: 'apple', ratio: '1:1' },
-      { author: '草莓大福', theme: 'amber', fruit: 'strawberry', ratio: '3:4' },
-      { author: '果园园丁甲', theme: 'pink', fruit: 'strawberry', ratio: '4:3' },
-      { author: '芝士奶盖', theme: 'violet', fruit: 'apple', ratio: '1:1' },
-      { author: '路过的蚂蚁', theme: 'amber', fruit: 'peach', ratio: '3:4' },
-    ] as FanWork[],
-  },
-
+  // 配置可收件的投稿邮箱后显示投稿入口。
+  fanEmail: '',
   messages: {
     maxLength: 50,
     notice: '留言会化作星星挂在夜空里～保存在你的浏览器中，只有你自己能看到哦',
@@ -154,5 +165,3 @@ export const content = {
     { name: '抖音', icon: 'music' as const, url: DOUYIN_URL },
   ],
 };
-
-export const marqueeItems = ['高能切片', '每周直播', '果子的日常', '表情包广场', '粉丝二创', '星光留言', '为爱发电'];

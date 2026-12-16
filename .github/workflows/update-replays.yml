@@ -1,8 +1,6 @@
-name: Update live replays
+name: Update live replays and clips
 
-# 每天定时抓取 B站录像合集，更新 src/data/streams.json；
-# 有更新就提交回 main，随后自动触发 Pages 部署
-
+# 每天分别抓取 B 站回放、切片和虎牙录像，成功的数据源独立更新。
 on:
   schedule:
     - cron: '17 3 * * *' # 每天北京时间 11:17（UTC 03:17）
@@ -19,16 +17,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Fetch latest replays
+      - name: Fetch Huya replays
+        id: huya
+        continue-on-error: true
+        run: node scripts/fetch-huya-replays.mjs
+      - name: Fetch Bilibili replays
+        id: bili
+        continue-on-error: true
         run: node scripts/fetch-replays.mjs
+      - name: Sync Bilibili clip links
+        id: clips
+        continue-on-error: true
+        run: node scripts/fetch-clips.mjs
       - name: Commit if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [[ -n $(git status --porcelain src/data/streams.json) ]]; then
-            git add src/data/streams.json
-            git commit -m "chore: 同步最新直播回放（$(date +%Y-%m-%d)）"
+          git add src/data/streams.json src/data/huya-streams.json src/data/bili-clips.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: 同步直播回放和切片链接"
             git push
-          else
-            echo "没有新的回放"
           fi
+      - name: Report unavailable sources
+        if: steps.bili.outcome == 'failure' || steps.huya.outcome == 'failure' || steps.clips.outcome == 'failure'
+        run: exit 1

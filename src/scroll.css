@@ -1,0 +1,101 @@
+/* 章节动效随滚动位置变化，反向浏览时沿原路返回。 */
+@media (prefers-reduced-motion: no-preference) {
+  .mast.expanded nav, .mast.condensed nav { animation: nav-arrive .36s var(--ease); }
+  @keyframes nav-arrive {
+    from { translate: 0 -6px; opacity: .4; }
+  }
+  [data-intro=full] .card-glass .signature path {
+    stroke-dasharray: 1;
+    animation: autograph .7s 2.05s ease-out backwards;
+  }
+  [data-intro=full] .card-glass .signature path:last-child { animation: autograph .35s 2.56s ease-out backwards; }
+  @keyframes autograph {
+    from { stroke-dashoffset: 1; opacity: 0; }
+    10% { opacity: 1; }
+    to { stroke-dashoffset: 0; }
+  }
+  @supports (animation-timeline: view()) and (animation-range: entry 0% entry 20svh) {
+    :root {
+      --arrive: min(23svh, 205px);
+      --scroll-ease: cubic-bezier(.25,.38,.31,1);
+    }
+
+    .profile-bio, .cinema > .wrap > .cinema-heading, .diary-head, .chapter-title,
+    .archive-layout > header, .atelier .wrap > div:first-child, .mc-heading, .night-head {
+      animation: chapter-in var(--scroll-ease) backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry var(--arrive);
+    }
+    @keyframes chapter-in {
+      from { translate: 0 min(4svh, 34px); opacity: .56; }
+    }
+
+    /* 胶片与小卡相向靠拢。落点的定位元素保持静止。 */
+    .profile-film {
+      animation: film-in var(--scroll-ease) backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry min(34svh, 280px);
+    }
+    @keyframes film-in {
+      from { translate: 19% 12%; rotate: 8deg; scale: .85; opacity: .6; }
+    }
+
+    /* 位移与透视用独立属性，避免覆盖卡片本身的翻转、拖动和悬停。 */
+    .cinema-picks .cinema-link, .chapter-scene, .archive-calendar,
+    .archive-sessions, .atelier-print, .night-sky {
+      animation: scene-in var(--scroll-ease) backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry min(32svh, 255px);
+    }
+    .cinema-picks .cinema-link { --offset-x: 5%; }
+    .archive-calendar { --offset-x: 4%; }
+    .archive-sessions { --offset-x: -3%; }
+    .atelier-print { --offset-x: 3%; --entry-scale: .83; }
+    .night-sky { --entry-scale: .88; }
+    @keyframes scene-in {
+      from { translate: var(--offset-x, 0) min(5svh, 46px); scale: var(--entry-scale, .94); }
+    }
+
+    .atelier-print { view-timeline-name: --prints; }
+    .atelier-frame .signature path {
+      stroke-dasharray: 1;
+      animation: autograph linear backwards;
+      animation-timeline: --prints;
+      animation-range: entry 53% entry 87%;
+    }
+    .atelier-frame .signature path:last-child { animation-range: entry 82% entry 99%; }
+    .night-path {
+      animation: constellation linear backwards;
+      animation-timeline: view();
+      animation-range: entry 12% entry 96%;
+    }
+    @keyframes constellation {
+      from { clip-path: inset(-15% 110% -15% -15%); }
+      to { clip-path: inset(-15% -15% -15% -15%); }
+    }
+
+    .mc-shot {
+      animation: place-print var(--scroll-ease) backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry var(--arrive);
+    }
+    .mc-shot:nth-child(even) { animation-range-end: entry min(30svh, 250px); }
+    @keyframes place-print {
+      from { translate: 0 min(5svh, 40px); scale: .88; rotate: calc(var(--roll) * 2); }
+    }
+
+    .night-mail, .night-post, .credits .wrap > :not(.brand) {
+      animation: finish-in var(--scroll-ease) backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 85%;
+    }
+    @keyframes finish-in {
+      from { translate: 0 14px; opacity: .78; }
+    }
+  }
+
+  @supports not ((animation-timeline: view()) and (animation-range: entry 0% entry 20svh)) {
+    .reveal { opacity: .65; translate: 0 18px; transition: opacity .5s var(--ease), translate .5s var(--ease); }
+    .reveal.is-visible, .reveal:focus-within { opacity: 1; translate: none; }
+  }
+}

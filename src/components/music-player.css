@@ -1,0 +1,182 @@
+:root {
+  --music-right: max(var(--edge), env(safe-area-inset-right) + 10px);
+  --music-bottom: max(14px, 2.8svh, env(safe-area-inset-bottom) + 10px);
+  --music-width: 184px;
+  --music-height: 54px;
+}
+
+.music-dock {
+  position: fixed;
+  right: var(--music-right);
+  bottom: var(--music-bottom);
+  z-index: 20;
+  pointer-events: none;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+body:has(dialog[open], .mast.expanded, .night-post:focus-within, .mc-curtain) .music-dock {
+  visibility: hidden;
+}
+
+.music-bar, .music-panel {
+  pointer-events: auto;
+  background: linear-gradient(120deg, #ffffffec, #f1f6ffda 58%, #dde8ffe6);
+  backdrop-filter: blur(18px) saturate(1.15);
+  box-shadow: inset 0 0 0 1px #fff, inset 0 -2px 4px #849fdf38, 0 5px 20px #203e801c;
+  translate: 0 var(--music-lift, 0px);
+  transition: translate .22s var(--ease);
+}
+.music-bar {
+  height: var(--music-height);
+  width: var(--music-width);
+  display: flex;
+  align-items: center;
+  border-radius: 40px;
+  transition: width .38s var(--ease), translate .22s var(--ease);
+}
+.music-toggle {
+  width: var(--music-height);
+  height: 100%;
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: white;
+}
+.music-disc {
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--ink) 0 36%, #d5ddfa 37% 39%, transparent 40%),
+    repeating-radial-gradient(circle, transparent 0 1px, #23345a35 1.5px 2px),
+    conic-gradient(#bcd3ff, #fafbff 10%, #90a8de 19%, #c2eaff, #ffdaee 37%, #7b8ec2 48%, #d4e3ff 56%, #fff 65%, #94c4f8 73%, #b4a7e6 82%, #f3fbff 92%, #bcd3ff);
+  box-shadow: inset 0 0 0 1px #7f94c577, 0 2px 4px #24365f38;
+}
+.music-toggle svg { position: relative; width: 22%; }
+.music-details {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 6px 40px 40px 6px;
+  text-align: left;
+  overflow: hidden;
+  color: var(--muted);
+}
+.music-details svg { flex: none; margin-right: 16px; transition: rotate .3s var(--ease); }
+.music-details[aria-expanded=true] svg { rotate: 180deg; }
+.music-info {
+  display: grid;
+  padding-left: 6px;
+  white-space: nowrap;
+  line-height: 1.3;
+  font-size: 11px;
+  gap: 2px;
+}
+.music-info strong { font-size: 14px; letter-spacing: .06em; color: var(--ink); }
+.music-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  border-radius: 22px;
+  padding: 17px 20px 10px;
+  width: min(276px, 100vw - var(--music-right) - 12px);
+  max-height: calc(100dvh - var(--music-height) - var(--music-bottom) - 24px + var(--music-lift, 0px));
+  overflow: auto;
+  transform-origin: 85% 100%;
+}
+.music-heading, .music-times, .music-volume, .music-wave {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.music-heading strong { font-size: 16px; letter-spacing: .04em; }
+.music-heading span { font-size: 12px; color: var(--muted); }
+.music-wave { height: 17px; gap: 2px; margin-left: auto; }
+.music-wave i { width: 2px; height: 5px; border-radius: 2px; background: var(--iris); }
+.music-wave i:nth-child(even) { height: 10px; }
+.music-wave i:nth-child(3) { height: 15px; }
+.music-panel input {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 28px;
+  background: linear-gradient(to right, var(--iris) var(--level), #b9c8e4 var(--level)) center / 100% 3px no-repeat;
+  cursor: pointer;
+}
+.music-panel input::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--iris);
+  border: 2px solid white;
+  box-shadow: 0 1px 5px #29457977;
+}
+.music-panel input::-moz-range-thumb {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--iris);
+  border: 2px solid white;
+  box-shadow: 0 1px 5px #29457977;
+}
+.music-panel > input { margin-top: 7px; }
+.music-panel input:disabled { cursor: default; }
+.music-times, .music-volume {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  justify-content: space-between;
+  color: var(--muted);
+}
+.music-panel p { margin-top: 12px; color: var(--rose); }
+.music-volume { margin-top: 9px; padding-top: 4px; border-top: 1px solid #bdcde88f; }
+.music-volume input { flex: 1; min-width: 0; }
+.music-volume span { width: 4ch; text-align: right; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .music-dock { animation: dock-in .32s .22s var(--ease) backwards; }
+  .music-disc { animation: disc-spin 7s linear infinite paused; }
+  .music-dock[data-playing=true] .music-disc { animation-play-state: running; }
+  .music-panel { animation: player-rise .28s var(--ease); }
+  .music-dock[data-playing=true] .music-wave i { animation: equalize .66s ease-in-out infinite alternate; }
+  .music-wave i:nth-child(2n) { animation-delay: -.42s; }
+  .music-wave i:nth-child(3n) { animation-delay: -.23s; }
+  @keyframes dock-in { from { opacity: 0; translate: 0 4px; } }
+  @keyframes disc-spin { to { rotate: 360deg; } }
+  @keyframes player-rise { from { opacity: 0; transform: translateY(6px) scale(.96); } }
+  @keyframes equalize { from { transform: scaleY(.4); } to { transform: scaleY(1.2); } }
+}
+
+@media (max-width: 740px), (max-height: 500px) {
+  :root {
+    --music-right: max(12px, env(safe-area-inset-right) + 8px);
+    --music-bottom: max(8px, 2.8svh, env(safe-area-inset-bottom) + 8px);
+    --music-width: 80px;
+    --music-height: 46px;
+  }
+  .music-info { display: none; }
+  .music-details svg { margin-left: 4px; margin-right: 0; }
+}
+.mast.condensed ~ .music-dock { right: max(12px, env(safe-area-inset-right) + 8px); }
+.mast.condensed ~ .music-dock .music-bar { width: calc(var(--music-height) + 34px); }
+.mast.condensed ~ .music-dock .music-info { display: none; }
+.mast.condensed ~ .music-dock .music-details svg { margin-left: 4px; margin-right: 0; }
+/* 横屏时给日历最右一列留出空间，避免控件在连续多行日期之间跳动。 */
+@media (min-width: 540px) {
+  .archive-layout {
+    padding-right: max(0px, var(--music-height) + 58px + env(safe-area-inset-right) - 6vw);
+  }
+}
+.credits .wrap { padding-right: calc(var(--music-height) + 48px); }
+@media (max-width: 900px) {
+  .credits .wrap {
+    padding-right: 0;
+    padding-bottom: calc(var(--music-bottom) + var(--music-height) + 14px);
+  }
+}
