@@ -1,14 +1,19 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { localGallery } from './scripts/gallery-local.mjs';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), localGallery],
   base: './',
+  build: {
+    rollupOptions: { input: ['index.html', 'admin.html'] },
+  },
   server: {
     proxy: {
-      // 本地开发时把 API 和上传文件代理到线上服务器
-      '/api': { target: 'https://guoziyuan.cn', changeOrigin: true },
+      // 开发模式仅将原有表情包接口和其上传文件代理到线上。
+      '/api/memes': { target: 'https://guoziyuan.cn', changeOrigin: true },
+      '/api/health': { target: 'https://guoziyuan.cn', changeOrigin: true },
       '/memes/uploads': { target: 'https://guoziyuan.cn', changeOrigin: true },
     },
   },

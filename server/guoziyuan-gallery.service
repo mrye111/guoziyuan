@@ -1,0 +1,21 @@
+[Unit]
+Description=Guoziyuan photo gallery
+After=network.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/guoziyuan/gallery-app
+Environment=GALLERY_DIR=/opt/guoziyuan/gallery
+Environment=GALLERY_PHOTOS=/opt/guoziyuan/web/photos
+ExecStart=/usr/bin/node server/gallery.mjs
+Restart=on-failure
+RestartSec=3
+UMask=0022
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/guoziyuan/gallery
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

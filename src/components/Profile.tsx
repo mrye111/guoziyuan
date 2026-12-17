@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { content, type LiveStatus } from '../data/content';
+import { content, type LiveStatus, type Photo } from '../data/content';
 import { Arrow } from './Nav';
 
 const dayCount = new Set(content.streams.map(item => item.date)).size;
@@ -7,19 +7,21 @@ const dayCount = new Set(content.streams.map(item => item.date)).size;
 interface ProfileProps {
   destination: RefObject<HTMLDivElement | null>;
   status: LiveStatus | null;
+  cover: Photo;
+  film: Photo[];
 }
 
-export function Profile({ destination, status }: ProfileProps) {
+export function Profile({ destination, status, cover, film }: ProfileProps) {
   return (
     <section className="profile" aria-label="关于果子">
       <div className="wrap">
         <div className="profile-album">
           <div ref={destination} className="profile-slot" aria-hidden="true">
-            <img src={content.heroPhotos[0].src} alt="" />
+            <img src={cover.src} alt="" />
           </div>
           <div className="profile-film" aria-label="视频定格">
-            {content.profileFilm.map(photo =>
-              <img key={photo.src} loading="lazy" src={photo.thumbSrc} alt={photo.caption} width="270" height="270" />
+            {film.map((photo, index) =>
+              <img key={index} loading="lazy" src={photo.thumbSrc} alt={photo.caption} width="270" height="270" />
             )}
           </div>
         </div>

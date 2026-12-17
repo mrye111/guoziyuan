@@ -8,3 +8,8 @@ Thumbs.db
 原型/
 # 切片使用 B 站链接，防止本地旧视频意外入库
 public/clips/*.mp4
+# 运行数据和站主密钥只放在项目外
+admin-token
+gallery-admin-key.txt
+*.sqlite
+*.sqlite-*

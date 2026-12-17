@@ -56,6 +56,7 @@ export function HeroCarousel({ photos, wink, origin }: CarouselProps) {
   const total = photos.length;
 
   const step = useCallback((delta: number, angle = 0, speed = 0) => {
+    if (total < 2) return;
     const el = card.current!;
     turn.current?.cancel();
     setReplying(false);
@@ -92,7 +93,7 @@ export function HeroCarousel({ photos, wink, origin }: CarouselProps) {
   }, [replying, cheers]);
 
   function beginDrag(event: PointerEvent<HTMLButtonElement>) {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (!event.isPrimary || event.button !== 0 || total < 2) return;
     const { clientX: x, clientY: y, timeStamp: time } = event;
     drag.current = { x, y, lastX: x, time, velocity: 0, angle: 0, width: event.currentTarget.offsetWidth };
     dragged.current = false;
@@ -175,11 +176,13 @@ export function HeroCarousel({ photos, wink, origin }: CarouselProps) {
               <span className="card-back"><Signature /></span>
               <span className="card-glass">
                 <span className="card-portrait">
-                  {photos.map((photo, i) => (
-                    <img key={photo.src} src={index === i || i === 0 ? photo.src : photo.thumbSrc}
+                  {photos.map((photo, i) => {
+                    const distance = Math.abs(i - index);
+                    if (Math.min(distance, total - distance) > 1) return null;
+                    return <img key={photo.src} src={index === i ? photo.src : photo.thumbSrc}
                       alt={photo.caption} draggable={false} decoding="async"
-                      aria-hidden={index !== i} fetchPriority={index === i ? 'high' : 'low'} />
-                  ))}
+                      aria-hidden={index !== i} fetchPriority={index === i ? 'high' : 'low'} />;
+                  })}
                   <img className="card-wink" src={wink.src} alt={wink.caption} draggable={false}
                     decoding="async" fetchPriority="low" aria-hidden="true" />
                 </span>
@@ -201,14 +204,14 @@ export function HeroCarousel({ photos, wink, origin }: CarouselProps) {
           </div>
         </div>
       </div>
-      <div className="collection-controls">
+      {total > 1 && <div className="collection-controls">
         <button aria-label="上一张封面" onClick={() => step(-1)}><Arrow angle={180} /></button>
         <span aria-live="polite" aria-atomic="true">{pad(index + 1)} <i>/</i> {pad(total)}</span>
         <button aria-label="下一张封面" onClick={() => step(1)}><Arrow /></button>
         {!reduced && <button aria-label={playing ? '暂停轮播' : '自动轮播'} onClick={() => setPlaying(!playing)}>
           <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d={playing ? 'M4 2h2.5v12H4zM10 2h2.5v12H10z' : 'M4 2L14 8 4 14Z'} /></svg>
         </button>}
-      </div>
+      </div>}
     </div>
   );
 }

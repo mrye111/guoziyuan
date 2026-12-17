@@ -11,21 +11,22 @@ import { MemePlaza } from './components/MemePlaza';
 import { StarMessages } from './components/StarMessages';
 import { Footer } from './components/Footer';
 import { useLiveStatus } from './hooks/useLiveStatus';
+import type { PublicGallery } from './data/gallery';
 
-export function App() {
+export function App({ gallery }: { gallery: PublicGallery }) {
   const status = useLiveStatus();
   const [videoOpen, setVideoOpen] = useState(false);
   return (
     <>
       <Nav />
       <main>
-        <Hero status={status} />
+        <Hero status={status} gallery={gallery} />
         <BiliPlayer onOpenChange={setVideoOpen}>
-          <Clips status={status} />
-          <PhotoWall />
-          <LiveHistory />
+          <Clips status={status} poster={gallery.spotlight.src} />
+          <PhotoWall photos={gallery.photos} />
+          <LiveHistory covers={gallery.covers} />
         </BiliPlayer>
-        <FanWall />
+        <FanWall photos={gallery.fanArt} />
         <MemePlaza />
         <StarMessages />
       </main>

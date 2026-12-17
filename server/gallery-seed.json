@@ -1,0 +1,677 @@
+{
+  "photos": [
+    {
+      "id": "photo-49",
+      "caption": "车厢里的双手比耶",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 49,
+        "date": "2026-10-03",
+        "title": "嘿嘿我还想再发一个",
+        "url": "https://www.huya.com/video/play/1127900754.html",
+        "kind": "投稿",
+        "second": 17.68
+      }
+    },
+    {
+      "id": "photo-50",
+      "caption": "变装后的猫耳舞步",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 50,
+        "date": "2026-08-31",
+        "title": "我变",
+        "url": "https://www.huya.com/video/play/1124205026.html",
+        "kind": "投稿",
+        "second": 12.4
+      }
+    },
+    {
+      "id": "photo-51",
+      "caption": "灯串下的长袖托腮",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 51,
+        "date": "2026-11-02",
+        "title": "明天十点半开播哦",
+        "url": "https://www.huya.com/video/play/1131407942.html",
+        "kind": "投稿",
+        "second": 10.5
+      }
+    },
+    {
+      "id": "photo-52",
+      "caption": "兔耳滤镜下的眨眼",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 52,
+        "date": "2026-12-14",
+        "title": "今天一点开播哦",
+        "url": "https://www.huya.com/video/play/1136819184.html",
+        "kind": "投稿",
+        "second": 15.63
+      }
+    },
+    {
+      "id": "photo-53",
+      "caption": "银发和心形泡泡",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 53,
+        "date": "2026-12-03",
+        "title": "今天十一点开播哦",
+        "url": "https://www.huya.com/video/play/1135331102.html",
+        "kind": "投稿",
+        "second": 8.59
+      }
+    },
+    {
+      "id": "photo-54",
+      "caption": "金色卷发的小手势",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 54,
+        "date": "2026-11-27",
+        "title": "今天晚上七点开播哦",
+        "url": "https://www.huya.com/video/play/1134579148.html",
+        "kind": "投稿",
+        "second": 4.56
+      }
+    },
+    {
+      "id": "photo-55",
+      "caption": "蓝调天空下的伸展",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 55,
+        "date": "2026-09-01",
+        "title": "下午学的舞蹈发出来啦",
+        "url": "https://www.huya.com/video/play/1124336744.html",
+        "kind": "投稿",
+        "second": 7.52
+      }
+    },
+    {
+      "id": "photo-56",
+      "caption": "兔耳边的剪刀手",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 56,
+        "date": "2026-11-17",
+        "title": "今天十点开播哦",
+        "url": "https://www.huya.com/video/play/1133165954.html",
+        "kind": "投稿",
+        "second": 7.11
+      }
+    },
+    {
+      "id": "photo-57",
+      "caption": "阳光照上白毛衣",
+      "objectPosition": "61% 50%",
+      "published": true,
+      "source": {
+        "number": 57,
+        "focusX": 61,
+        "date": "2026-10-27",
+        "title": "睡醒就开播，别过公主生活",
+        "url": "https://www.huya.com/video/play/1130677968.html",
+        "kind": "回放",
+        "second": 57
+      }
+    },
+    {
+      "id": "photo-58",
+      "caption": "后座的自然光",
+      "objectPosition": "72% 50%",
+      "published": true,
+      "source": {
+        "number": 58,
+        "focusX": 72,
+        "date": "2026-10-17",
+        "title": "武汉小团播之社恐挑战",
+        "url": "https://www.huya.com/video/play/1129420464.html",
+        "kind": "回放",
+        "second": 6
+      }
+    },
+    {
+      "id": "photo-59",
+      "caption": "耳麦旁的侧脸",
+      "objectPosition": "54% 50%",
+      "published": true,
+      "source": {
+        "number": 59,
+        "focusX": 54,
+        "date": "2026-11-08",
+        "title": "天才少女已上线",
+        "url": "https://www.huya.com/video/play/1132092616.html",
+        "kind": "回放",
+        "second": 32
+      }
+    },
+    {
+      "id": "photo-60",
+      "caption": "列车窗前理理头发",
+      "objectPosition": "83% 50%",
+      "published": true,
+      "source": {
+        "number": 60,
+        "focusX": 83,
+        "date": "2026-10-19",
+        "title": "被发配",
+        "url": "https://www.huya.com/video/play/1129611130.html",
+        "kind": "回放",
+        "second": 41
+      }
+    },
+    {
+      "id": "photo-61",
+      "caption": "举起手说嗨",
+      "objectPosition": "59% 50%",
+      "published": true,
+      "source": {
+        "number": 61,
+        "focusX": 59,
+        "date": "2026-10-31",
+        "title": "能心团建第四天！",
+        "url": "https://www.huya.com/video/play/1131103498.html",
+        "kind": "回放",
+        "second": 3
+      }
+    },
+    {
+      "id": "photo-62",
+      "caption": "耳机挂在颈间",
+      "objectPosition": "33% 50%",
+      "published": true,
+      "source": {
+        "number": 62,
+        "focusX": 33,
+        "date": "2026-11-12",
+        "title": "欢迎来到我的直播间",
+        "url": "https://www.huya.com/video/play/1132619964.html",
+        "kind": "回放",
+        "second": 181
+      }
+    },
+    {
+      "id": "photo-18",
+      "caption": "女仆果的 wink",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-15",
+      "caption": "镜头前的剪刀手",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-16",
+      "caption": "赛道旁的风",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-04",
+      "caption": "歪头看镜头",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-03",
+      "caption": "戴上白帽子",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-06",
+      "caption": "拉近一点",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-07",
+      "caption": "短袖和条纹领带",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-08",
+      "caption": "冬天的围巾",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-09",
+      "caption": "夜里的餐厅",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-10",
+      "caption": "夜晚的草地",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-11",
+      "caption": "灯下的侧脸",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-12",
+      "caption": "木门边的午后",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-13",
+      "caption": "车窗前",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-14",
+      "caption": "出门走一走",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-01",
+      "caption": "今天的自拍",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-02",
+      "caption": "晚安",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-17",
+      "caption": "打个招呼",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-23",
+      "caption": "眼镜和双麻花辫",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-19",
+      "caption": "酷酷的猫耳",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-20",
+      "caption": "镜头边的白帽子",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-21",
+      "caption": "夜色",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-22",
+      "caption": "游乐园发箍",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-05",
+      "caption": "和小狗在一起",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-24",
+      "caption": "托腮听你说",
+      "objectPosition": "50% 50%",
+      "published": true
+    },
+    {
+      "id": "photo-25",
+      "caption": "变装前的玫红背心",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 25,
+        "date": "2026-08-31",
+        "title": "我变",
+        "url": "https://www.huya.com/video/play/1124205026.html",
+        "kind": "投稿"
+      }
+    },
+    {
+      "id": "photo-26",
+      "caption": "暮色里的户外舞步",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 26,
+        "date": "2026-09-01",
+        "title": "下午学的舞蹈发出来啦",
+        "url": "https://www.huya.com/video/play/1124336744.html",
+        "kind": "投稿"
+      }
+    },
+    {
+      "id": "photo-27",
+      "caption": "去横店的列车上",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 27,
+        "date": "2026-10-03",
+        "title": "嘿嘿我还想再发一个",
+        "url": "https://www.huya.com/video/play/1127900754.html",
+        "kind": "投稿"
+      }
+    },
+    {
+      "id": "photo-28",
+      "caption": "后座的黑色猫耳",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 28,
+        "date": "2026-10-17",
+        "title": "明天下午四点开播",
+        "url": "https://www.huya.com/video/play/1129355682.html",
+        "kind": "投稿"
+      }
+    },
+    {
+      "id": "photo-29",
+      "caption": "夜灯下的兔耳",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 29,
+        "date": "2026-11-02",
+        "title": "明天十点半开播哦",
+        "url": "https://www.huya.com/video/play/1131407942.html",
+        "kind": "投稿"
+      }
+    },
+    {
+      "id": "photo-30",
+      "caption": "车窗边的微笑",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 30,
+        "date": "2026-11-10",
+        "title": "明天十点半开播哦",
+        "url": "https://www.huya.com/video/play/1132389960.html",
+        "kind": "投稿"
+      }
+    },
+    {
+      "id": "photo-31",
+      "caption": "托腮想一想",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 31,
+        "date": "2026-11-17",
+        "title": "今天十点开播哦",
+        "url": "https://www.huya.com/video/play/1133165954.html",
+        "kind": "投稿"
+      }
+    },
+    {
+      "id": "photo-32",
+      "caption": "浅金卷发和粉色兔耳",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 32,
+        "date": "2026-11-27",
+        "title": "今天晚上七点开播哦",
+        "url": "https://www.huya.com/video/play/1134579148.html",
+        "kind": "投稿"
+      }
+    },
+    {
+      "id": "photo-33",
+      "caption": "银发高马尾",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 33,
+        "date": "2026-12-03",
+        "title": "今天十一点开播哦",
+        "url": "https://www.huya.com/video/play/1135331102.html",
+        "kind": "投稿"
+      }
+    },
+    {
+      "id": "photo-34",
+      "caption": "双马尾和小兔子",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 34,
+        "date": "2026-12-14",
+        "title": "今天一点开播哦",
+        "url": "https://www.huya.com/video/play/1136819184.html",
+        "kind": "投稿"
+      }
+    },
+    {
+      "id": "photo-35",
+      "caption": "水友赛的猫耳耳机",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 35,
+        "date": "2026-12-13",
+        "title": "猪仔水友赛gogogo",
+        "url": "https://www.huya.com/video/play/1136808910.html",
+        "kind": "回放"
+      }
+    },
+    {
+      "id": "photo-36",
+      "caption": "白色帽檐和粉色耳机",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 36,
+        "date": "2026-12-12",
+        "title": "什么？白果子开播了，兄弟们撤",
+        "url": "https://www.huya.com/video/play/1136615244.html",
+        "kind": "回放"
+      }
+    },
+    {
+      "id": "photo-37",
+      "caption": "抬手理理耳边的头发",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 37,
+        "date": "2026-12-11",
+        "title": "什么？果子开播了",
+        "url": "https://www.huya.com/video/play/1136505114.html",
+        "kind": "回放"
+      }
+    },
+    {
+      "id": "photo-38",
+      "caption": "换上红色贝雷帽",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 38,
+        "date": "2026-12-08",
+        "title": "什么？果子开播了？",
+        "url": "https://www.huya.com/video/play/1136159668.html",
+        "kind": "回放"
+      }
+    },
+    {
+      "id": "photo-39",
+      "caption": "毛绒小狗帽",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 39,
+        "date": "2026-12-08",
+        "title": "一点史无前例大电视",
+        "url": "https://www.huya.com/video/play/1136088920.html",
+        "kind": "回放"
+      }
+    },
+    {
+      "id": "photo-40",
+      "caption": "直播间的银发造型",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 40,
+        "date": "2026-12-02",
+        "title": "3-17 的捷风你怕了吗",
+        "url": "https://www.huya.com/video/play/1135302616.html",
+        "kind": "回放"
+      }
+    },
+    {
+      "id": "photo-41",
+      "caption": "白帽下的一瞬",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 41,
+        "date": "2026-11-30",
+        "title": "睡醒就开播，别过公主生活",
+        "url": "https://www.huya.com/video/play/1134995308.html",
+        "kind": "回放"
+      }
+    },
+    {
+      "id": "photo-42",
+      "caption": "街边小桌上的热汤面",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 42,
+        "date": "2026-11-10",
+        "title": "天才少女再次上线",
+        "url": "https://www.huya.com/video/play/1132326152.html",
+        "kind": "回放"
+      }
+    },
+    {
+      "id": "photo-43",
+      "caption": "耳机里的世界",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 43,
+        "date": "2026-11-08",
+        "title": "天才少女已上线",
+        "url": "https://www.huya.com/video/play/1132092616.html",
+        "kind": "回放"
+      }
+    },
+    {
+      "id": "photo-44",
+      "caption": "晴天的刘海",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 44,
+        "date": "2026-11-08",
+        "title": "PUBG天才少女已上线",
+        "url": "https://www.huya.com/video/play/1132085868.html",
+        "kind": "回放"
+      }
+    },
+    {
+      "id": "photo-45",
+      "caption": "靠窗看风景",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 45,
+        "date": "2026-11-02",
+        "title": "本王已落地武汉，请颤抖",
+        "url": "https://www.huya.com/video/play/1131344988.html",
+        "kind": "回放"
+      }
+    },
+    {
+      "id": "photo-46",
+      "caption": "团建第三天的红发丸子头",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 46,
+        "date": "2026-10-30",
+        "title": "能心团建第三天！",
+        "url": "https://www.huya.com/video/play/1131033714.html",
+        "kind": "回放"
+      }
+    },
+    {
+      "id": "photo-47",
+      "caption": "列车上的红发和眼镜",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 47,
+        "date": "2026-10-19",
+        "title": "被发配",
+        "url": "https://www.huya.com/video/play/1129611130.html",
+        "kind": "回放"
+      }
+    },
+    {
+      "id": "photo-48",
+      "caption": "反戴棒球帽",
+      "objectPosition": "50% 50%",
+      "published": true,
+      "source": {
+        "number": 48,
+        "date": "2026-10-18",
+        "title": "颜值主播 有点小帅 有点可爱",
+        "url": "https://www.huya.com/video/play/1129550908.html",
+        "kind": "回放"
+      }
+    }
+  ],
+  "hero": [
+    "photo-23",
+    "photo-51",
+    "photo-15",
+    "photo-16",
+    "photo-49",
+    "photo-14"
+  ],
+  "covers": {
+    "2026-08": "photo-25",
+    "2026-09": "photo-26",
+    "2026-10": "photo-27",
+    "2026-11": "photo-31",
+    "2026-12": "photo-34"
+  }
+}

@@ -28,6 +28,13 @@
 }
 body { color: var(--ink); background: var(--paper); font-family: "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
 .wrap { width: min(88%,1320px); margin-inline: auto; }
+.gallery-loading {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  background: linear-gradient(#a6bff6, var(--mist));
+  font: 800 clamp(26px, 4vw, 46px)/1 Title, serif;
+}
 ::selection { background:#cadaff; color:var(--ink); }
 button:not(:disabled), [role="button"] { cursor:pointer; }
 :focus-visible { outline: 2px solid var(--iris); outline-offset: 4px; }

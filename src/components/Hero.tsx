@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { content, type LiveStatus } from '../data/content';
+import type { PublicGallery } from '../data/gallery';
 import { usePrefersReducedMotion } from '../hooks/useReveal';
 import { HeroCarousel } from './HeroCarousel';
 import { ChromeJewel } from './ChromeJewels';
@@ -147,7 +148,7 @@ function usePageJourney(reduced: boolean) {
   return { cover, origin, destination, star };
 }
 
-export function Hero({ status }: { status: LiveStatus | null }) {
+export function Hero({ status, gallery }: { status: LiveStatus | null; gallery: PublicGallery }) {
   const reduced = usePrefersReducedMotion();
   const { scene, skip } = useEntrance(reduced);
   const { cover, origin, destination, star } = usePageJourney(reduced);
@@ -173,7 +174,7 @@ export function Hero({ status }: { status: LiveStatus | null }) {
           <div className="cover-orbit" />
           <div className="cover-shadow" />
         </div>
-        <HeroCarousel photos={content.heroPhotos} wink={content.winkPhoto} origin={origin} />
+        <HeroCarousel photos={gallery.hero} wink={gallery.wink} origin={origin} />
         <div className="cover-star distant" aria-hidden="true"><ChromeJewel kind="star" /></div>
         <div className="sky-lights" aria-hidden="true">
           <i className="bubble" /><i className="bubble" /><i className="bubble" />
@@ -188,7 +189,7 @@ export function Hero({ status }: { status: LiveStatus | null }) {
         </a>
         {scene === 'full' && <button className="skip-intro" type="button" onClick={skip} aria-label="跳过开场动画">跳过 <Arrow /></button>}
       </section>
-      <Profile destination={destination} status={status} />
+      <Profile destination={destination} status={status} cover={gallery.hero[0]} film={gallery.film} />
       <div className="journey" ref={star} aria-hidden="true" data-intro={scene}>
         <div className="cover-star"><ChromeJewel kind="star" visibleWithin={cover} /></div>
       </div>

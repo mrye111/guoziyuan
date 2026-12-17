@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "review": "npm run build && node scripts/preview-local.mjs",
-    "test:server": "node --test server/meme-api.test.mjs",
+    "test:server": "node --test server/meme-api.test.mjs server/gallery.test.mjs",
     "fetch-clips": "node scripts/fetch-clips.mjs",
     "fetch-huya": "node scripts/fetch-huya-replays.mjs",
     "fetch-replays": "node scripts/fetch-replays.mjs",
@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.11",

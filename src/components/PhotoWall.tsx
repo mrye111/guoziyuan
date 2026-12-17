@@ -1,15 +1,10 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react';
-import { content } from '../data/content';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import type { DiaryPhoto } from '../data/content';
 import { useNearScreen, usePrefersReducedMotion, useReveal } from '../hooks/useReveal';
 import './PhotoDiary.css';
 
-const photos = content.photos;
-const total = photos.length;
-const idx = (p: number) => ((p % total) + total) % total;
 const pad = (n: number) => String(n).padStart(2, '0');
-// 只绘制镜头前的七张，越过两端时循环取图。
-const count = Math.min(total, 7);
-const slots = Array.from({ length: count }, (_, i) => i - Math.floor(count / 2));
+const wrap = (index: number, total: number) => ((index % total) + total) % total;
 
 function frameTime(second: number) {
   const time = Math.floor(second);
@@ -46,7 +41,7 @@ function projection(distance: number): CSSProperties {
 }
 
 // 缩略图按画面主体裁切，展开时从同一位置过渡到完整画幅。
-function zoomFrames(thumb: HTMLElement, image: HTMLElement, focusX = 50) {
+function openingFrames(thumb: HTMLElement, image: HTMLElement, focusX = 50) {
   const from = thumb.getBoundingClientRect();
   const to = image.getBoundingClientRect();
   const x = from.left + from.width / 2 - to.left - to.width / 2;
@@ -71,18 +66,18 @@ function Arrow({ back = false }) {
   );
 }
 
-function PhotoCaption({ index, full = false }: { index: number; full?: boolean }) {
+function PhotoCaption({ photos, index, full = false }: { photos: DiaryPhoto[]; index: number; full?: boolean }) {
   const photo = photos[index];
   const source = full ? photo.source : undefined;
   return (
     <div className="diary-caption" aria-live="polite" aria-atomic="true">
-      <span className="diary-count">{pad(index + 1)} <i>/</i> {pad(total)}</span>
+      <span className="diary-count">{pad(index + 1)} <i>/</i> {pad(photos.length)}</span>
       <p>{photo.caption}</p>
       {source && (
         <a className="diary-source" href={source.url} target="_blank" rel="noopener noreferrer" title={source.title}>
-          <time dateTime={source.date}>{source.date}</time>
+          {source.date && <time dateTime={source.date}>{source.date}</time>}
           <span>
-            {source.kind === '投稿' ? '虎牙投稿' : '虎牙回放'}
+            {source.kind === '其他' ? '来源' : source.kind === '投稿' ? '虎牙投稿' : '虎牙回放'}
             {source.second != null && ` ${frameTime(source.second)}`} <span aria-hidden="true">↗</span>
           </span>
         </a>
@@ -91,179 +86,32 @@ function PhotoCaption({ index, full = false }: { index: number; full?: boolean }
   );
 }
 
-type Point = { x: number; y: number };
-
-function ViewerPhoto({ index, stage, advance }: {
-  index: number;
-  stage: RefObject<HTMLDivElement | null>;
-  advance: (delta: number) => void;
-}) {
-  const photo = photos[index];
-  const image = useRef<HTMLImageElement>(null);
-  const view = useRef({ x: 0, y: 0, scale: 1 });
-  const pointers = useRef(new Map<number, Point>());
-  const swipe = useRef<number | null>(null);
-  const [scale, setScale] = useState(1);
-  const [pixelEdge, setPixelEdge] = useState(0);
-  const [screenSrc, setScreenSrc] = useState<string>();
-  const [fallback, setFallback] = useState<string>();
-  const [quality, setQuality] = useState<'auto' | 'loading' | '8K'>('auto');
-  const [error, setError] = useState('');
-  const ultra = quality !== 'auto';
-  const src = ultra ? photo.ultraSrc : fallback || screenSrc;
-
-  // 升档期间保留已加载的清晰预览，不回到总览的小缩略图。
-  function keepPreview() {
-    const current = image.current!;
-    if (current.naturalWidth) current.style.backgroundImage = `url("${current.currentSrc}")`;
-  }
-
-  useLayoutEffect(() => {
-    if (ultra || fallback || screenSrc !== photo.src || pixelEdge * scale <= 1600) return;
-    // 手势停稳再升至 4K，当前照片缩回或旋转屏幕时沿用已选清晰度。
-    const timer = window.setTimeout(() => {
-      if (stage.current?.closest('dialog[data-closing]')) return;
-      keepPreview();
-      setScreenSrc(photo.fullSrc);
-    }, 180);
-    return () => clearTimeout(timer);
-  }, [pixelEdge, scale, screenSrc, fallback, ultra, photo, stage]);
-
-  // 保持鼠标或双指中心下的像素位置。平移不触发 React 重绘。
-  function zoom(value: number, focus?: Point, dx = 0, dy = 0) {
-    const frame = stage.current!;
-    const box = frame.getBoundingClientRect();
-    const previous = view.current;
-    const next = Math.min(12, Math.max(1, value));
-    const ratio = next / previous.scale;
-    const anchorX = focus ? focus.x - box.left : frame.clientWidth / 2;
-    const anchorY = focus ? focus.y - box.top : frame.clientHeight / 2;
-    const x = Math.min(0, Math.max(frame.clientWidth * (1 - next), (previous.x - anchorX) * ratio + anchorX + dx));
-    const y = Math.min(0, Math.max(frame.clientHeight * (1 - next), (previous.y - anchorY) * ratio + anchorY + dy));
-    view.current = { x, y, scale: next };
-    image.current!.style.transform = `translate(${x}px, ${y}px) scale(${next})`;
-    if (previous.scale !== next) setScale(next);
-  }
-
-  useLayoutEffect(() => {
-    const frame = stage.current!;
-    const element = image.current!;
-    const modal = frame.closest('dialog')!;
-    const resize = () => {
-      const edge = Math.max(frame.clientWidth, frame.clientHeight) * devicePixelRatio;
-      if (!edge) return;
-      setPixelEdge(edge);
-      setScreenSrc(current => current ?? (edge > 1600 ? photo.fullSrc : photo.src));
-      zoom(view.current.scale);
-    };
-    const wheel = (event: WheelEvent) => {
-      event.preventDefault();
-      zoom(view.current.scale * Math.exp(-event.deltaY * .002), event);
-    };
-    const key = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key === '+' || event.key === '=') zoom(view.current.scale * 2);
-      else if (event.key === '-') zoom(view.current.scale / 2);
-      else if (event.key === '0') zoom(1);
-      else return;
-      event.preventDefault();
-    };
-    const observer = new ResizeObserver(resize);
-    observer.observe(frame);
-    window.addEventListener('resize', resize);
-    frame.addEventListener('wheel', wheel, { passive: false });
-    modal.addEventListener('keydown', key);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', resize);
-      frame.removeEventListener('wheel', wheel);
-      modal.removeEventListener('keydown', key);
-      element.removeAttribute('src');
-      element.style.removeProperty('background-image');
-    };
-  }, [photo]);
-
-  const move = (event: PointerEvent<HTMLDivElement>) => {
-    const contacts = pointers.current;
-    const from = contacts.get(event.pointerId);
-    if (!from) return;
-    const dx = event.clientX - from.x;
-    const dy = event.clientY - from.y;
-    if (contacts.size === 2) {
-      const other = [...contacts.values()].find(point => point !== from)!;
-      const before = Math.hypot(from.x - other.x, from.y - other.y);
-      const after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
-      const center = { x: (from.x + other.x) / 2, y: (from.y + other.y) / 2 };
-      zoom(view.current.scale * after / Math.max(1, before), center, dx / 2, dy / 2);
-    } else if (view.current.scale > 1) {
-      zoom(view.current.scale, from, dx, dy);
-    }
-    contacts.set(event.pointerId, { x: event.clientX, y: event.clientY });
-  };
-
+function GalleryTitle() {
   return (
-    <>
-      <div className="diary-tools" role="group" aria-label="照片清晰度和缩放">
-        <button className="diary-ultra" type="button" aria-pressed={ultra} aria-busy={quality === 'loading'}
-          aria-label={ultra ? '退出 8K 超分' : '查看 8K 超分图'}
-          title={ultra ? '退出 8K 超分' : '由原素材超分放大至长边 7680 像素'}
-          onClick={() => {
-            if (!ultra) keepPreview();
-            setError('');
-            setQuality(ultra ? 'auto' : 'loading');
-            if (ultra) zoom(1);
-            else if (view.current.scale === 1) zoom(2);
-          }}>8K 超分</button>
-        <button type="button" aria-label="缩小" aria-disabled={scale === 1} onClick={() => zoom(scale / 2)}>−</button>
-        <button type="button" className="diary-reset" aria-label="还原照片" onClick={() => zoom(1)}>
-          {Number(scale.toFixed(1))}×
-        </button>
-        <button type="button" aria-label="放大" aria-disabled={scale === 12} onClick={() => zoom(scale * 2)}>+</button>
-      </div>
-      <span className="diary-notice" role="status">{quality === 'loading' ? '正在加载 8K 超分图…' : error}</span>
-      <div className="diary-stage" ref={stage} data-zoomed={scale > 1}
-        onDoubleClick={event => zoom(scale > 1 ? 1 : 2, event.nativeEvent)}
-        onPointerDown={event => {
-          if (event.button !== 0 || pointers.current.size >= 2) return;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-          swipe.current = pointers.current.size === 1 && scale === 1 ? event.clientX : null;
-        }}
-        onPointerMove={move}
-        onPointerCancel={event => { pointers.current.delete(event.pointerId); swipe.current = null; }}
-        onPointerUp={event => {
-          pointers.current.delete(event.pointerId);
-          if (swipe.current === null) return;
-          const delta = swipe.current - event.clientX;
-          swipe.current = null;
-          if (Math.abs(delta) > 40) advance(Math.sign(delta));
-        }}>
-        <img ref={image} draggable={false} fetchPriority="high" decoding="async" src={src} alt={photo.caption}
-          onLoad={event => {
-            const element = event.currentTarget;
-            stage.current!.style.setProperty('--ratio', String(element.naturalWidth / element.naturalHeight));
-            if (ultra) setQuality('8K');
-            else element.style.removeProperty('background-image');
-          }}
-          onError={() => {
-            if (ultra) {
-              setQuality('auto');
-              zoom(1);
-              setError('8K 超分图加载失败，已恢复预览');
-            } else if (src !== photo.thumbSrc) {
-              setFallback(src === photo.fullSrc ? photo.src : photo.thumbSrc);
-              setError('高清图加载失败，已显示预览');
-            } else {
-              setError('照片加载失败');
-            }
-          }} />
-      </div>
-    </>
+    <div>
+      <p className="diary-index">02<span>/</span>PHOTO GALLERY</p>
+      <h2 id="diary-title">写真展馆</h2>
+    </div>
   );
 }
 
-export function PhotoWall() {
+export function PhotoWall({ photos }: { photos: DiaryPhoto[] }) {
   const [section, near] = useNearScreen<HTMLElement>();
+  return (
+    <section ref={section} className="diary" id="daily" aria-labelledby="diary-title">
+      {photos?.length ? <PhotoGallery photos={photos} near={near} /> : (
+        <>
+          <div className="wrap diary-head"><GalleryTitle /></div>
+          <p className="wrap diary-empty" role="status">
+            照片暂时无法加载。<button type="button" className="underline" onClick={() => location.reload()}>重新加载</button>
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function PhotoGallery({ photos, near }: { photos: DiaryPhoto[]; near: boolean }) {
   const heading = useReveal<HTMLDivElement>();
   const reduced = usePrefersReducedMotion();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -275,12 +123,46 @@ export function PhotoWall() {
   const [showFull, setShowFull] = useState(false);
   const [grid, setGrid] = useState(false);
   const [position, setPosition] = useState(0);
+  const [scrub, setScrub] = useState<{ index: number; sample: number; time: number } | null>(null);
+  const total = photos.length;
+  const count = Math.min(7, total);
+  const slots = Array.from({ length: count }, (_, i) => i - Math.floor((count - 1) / 2));
   const center = Math.round(position);
-  const active = idx(center);
+  const active = wrap(center, total);
+  const photo = photos[active];
+  const displayed = scrub && scrub.sample < total ? scrub.sample : active;
+  const [settled, setSettled] = useState(photo.id);
+  const [error, setError] = useState('');
+  const previous = useRef(photos);
+  const loaded = useRef(new Set<string>());
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const press = useRef<{ start: number; x: number; lastX: number; time: number; speed: number; step: number } | null>(null);
   const dragged = useRef(false);
 
   useLayoutEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  useLayoutEffect(() => {
+    const old = previous.current;
+    previous.current = photos;
+    if (old.length === total && old.every((item, index) => item.id === photos[index].id)) return;
+    const oldIndex = wrap(center, old.length);
+    const match = photos.findIndex(item => item.id === old[oldIndex].id);
+    const next = match < 0 ? Math.min(oldIndex, total - 1) : match;
+    cancelAnimationFrame(frame.current);
+    target.current = next;
+    press.current = null;
+    setPosition(next);
+    setSettled(photos[next].id);
+    setScrub(null);
+    if (total === 1) setGrid(false);
+  }, [photos]);
+
+  // 连续翻页时先复用已加载的预览，停留后才请求当前照片的清晰图。
+  useLayoutEffect(() => {
+    if (settled === photo.id) return;
+    const timer = window.setTimeout(() => setSettled(photo.id), 120);
+    return () => clearTimeout(timer);
+  }, [settled, photo.id]);
 
   useLayoutEffect(() => {
     if (!grid) return;
@@ -298,12 +180,13 @@ export function PhotoWall() {
     }, { rootMargin: '280px 0px' });
     images.forEach(image => observer.observe(image));
     return () => observer.disconnect();
-  }, [grid]);
+  }, [grid, photos]);
 
   const select = (next: number, animate = true) => {
     cancelAnimationFrame(frame.current);
+    setScrub(null);
     target.current = next;
-    if (reduced || !animate || showFull || position === next) {
+    if (reduced || total < 3 || !animate || showFull || position === next) {
       setPosition(next);
       return;
     }
@@ -316,11 +199,32 @@ export function PhotoWall() {
     };
     frame.current = requestAnimationFrame(settle);
   };
+
+  // 进度条即时跟手。拖动时只抽取少量中央小图，松手或停稳后再更新整排。
+  const seek = (next: number) => {
+    cancelAnimationFrame(frame.current);
+    const time = performance.now();
+    setScrub(previous => previous && time - previous.time < 100
+      ? { ...previous, index: next }
+      : { index: next, sample: next, time });
+  };
+  const finishSeek = () => {
+    if (!scrub || scrub.index >= total) return;
+    select(scrub.index, false);
+    setSettled(photos[scrub.index].id);
+  };
+  useLayoutEffect(() => {
+    if (scrub === null) return;
+    const timer = window.setTimeout(finishSeek, 140);
+    return () => clearTimeout(timer);
+  }, [scrub, photos]);
+
   const advance = (delta: number) => {
-    if (!dialog.current?.hasAttribute('data-closing')) select(target.current + delta);
+    if (total > 1 && !dialog.current?.hasAttribute('data-closing')) select(target.current + delta);
   };
   const open = (index: number) => {
     select(index, false);
+    setSettled(photos[index].id);
     setShowFull(true);
   };
   useLayoutEffect(() => {
@@ -335,10 +239,12 @@ export function PhotoWall() {
     const preview = thumb.querySelector('img')!;
     loadThumb(preview);
     const detail = image.querySelector('img')!;
+    setError('');
     const showPreview = () => {
       image.style.setProperty('--preview', `url("${preview.currentSrc || preview.src}")`);
-      if (preview.naturalWidth && !detail.naturalWidth) {
-        image.style.setProperty('--ratio', String(preview.naturalWidth / preview.naturalHeight));
+      const visible = detail.naturalWidth ? detail : preview;
+      if (visible.naturalWidth) {
+        image.style.setProperty('--ratio', String(visible.naturalWidth / visible.naturalHeight));
       }
     };
     showPreview();
@@ -348,12 +254,15 @@ export function PhotoWall() {
       if (!modal.contains(document.activeElement)) modal.querySelector('button')?.focus({ preventScroll: true });
     } else {
       modal.showModal();
-      if (!reduced) image.animate(zoomFrames(thumb, image, photos[active].source?.focusX), {
+      if (!reduced) image.animate(openingFrames(thumb, image, photo.source?.focusX), {
         duration: 430, easing: 'cubic-bezier(.2,.75,.2,1)',
       });
     }
-    return () => preview.removeEventListener('load', showPreview);
-  }, [active, showFull, reduced]);
+    return () => {
+      preview.removeEventListener('load', showPreview);
+      swipe.current = null;
+    };
+  }, [photo.id, photo.src, photo.thumbSrc, photo.gridSrc, showFull, reduced]);
 
   const close = () => {
     const modal = dialog.current!;
@@ -367,14 +276,14 @@ export function PhotoWall() {
     }
     modal.dataset.closing = '';
     image.getAnimations().forEach(animation => animation.finish());
-    const zoom = image.animate(zoomFrames(thumb, image, photos[active].source?.focusX), {
+    const transition = image.animate(openingFrames(thumb, image, photo.source?.focusX), {
       direction: 'reverse', duration: 340, easing: 'ease-in-out', fill: 'forwards',
     });
-    zoom.onfinish = () => modal.close();
+    transition.onfinish = transition.oncancel = () => modal.close();
   };
 
   const dragStart = (event: PointerEvent<HTMLDivElement>) => {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (total < 2 || !event.isPrimary || event.button !== 0) return;
     dragged.current = false;
     const step = event.currentTarget.firstElementChild!.clientWidth * .88;
     press.current = { start: position, x: event.clientX, lastX: event.clientX, time: event.timeStamp, speed: 0, step };
@@ -416,14 +325,14 @@ export function PhotoWall() {
     select(next === start && Math.abs(dx) > data.step * .25 ? start - Math.sign(dx) : next);
   };
 
-  const arrows = (
+  const arrows = total > 1 && (
     <>
       <button type="button" className="diary-back" aria-label="上一张照片" onClick={() => advance(-1)}><Arrow back /></button>
       <button type="button" className="diary-forward" aria-label="下一张照片" onClick={() => advance(1)}><Arrow /></button>
     </>
   );
   return (
-    <section ref={section} className="diary" id="daily" aria-labelledby="diary-title" onKeyDown={event => {
+    <div onKeyDown={event => {
       if (event.target instanceof HTMLInputElement || (grid && !showFull)) return;
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
@@ -431,11 +340,8 @@ export function PhotoWall() {
       }
     }}>
       <div className="wrap diary-head reveal" ref={heading}>
-        <div>
-          <p className="diary-index">02<span>/</span>PHOTO GALLERY</p>
-          <h2 id="diary-title">写真展馆</h2>
-        </div>
-        <div className="diary-view" role="group" aria-label="浏览方式">
+        <GalleryTitle />
+        {total > 1 && <div className="diary-view" role="group" aria-label="浏览方式">
           <button type="button" onClick={() => setGrid(false)} aria-pressed={!grid} aria-label="环形相册">
             <svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5" fill="none" aria-hidden="true">
               <path d="M8 4h8v16H8zM5 7H2v10h3m14 0h3V7h-3"/>
@@ -448,13 +354,14 @@ export function PhotoWall() {
             </svg>
             <span>总览</span>
           </button>
-        </div>
+        </div>}
       </div>
       {grid ? (
         <div className="diary-grid wrap" ref={gridView}>
           {photos.map((photo, i) => (
-            <button ref={i === active ? current : null} key={photo.src} type="button" onClick={() => open(i)}>
+            <button ref={i === active ? current : null} key={photo.id} type="button" onClick={() => open(i)}>
               <img
+                key={`${photo.gridSrc} ${photo.thumbSrc}`}
                 loading="lazy" data-thumb={photo.thumbSrc} data-grid={photo.gridSrc} alt={photo.caption}
                 style={{ objectPosition: photo.objectPosition }}
                 onError={event => fallbackThumb(event.currentTarget, photo.src)}
@@ -466,7 +373,7 @@ export function PhotoWall() {
         <>
           <div
             className="diary-orbit"
-            role="group" aria-label="左右拖动或按方向键切换照片"
+            role="group" aria-label={total > 1 ? '左右拖动或按方向键切换照片' : '照片'}
             onPointerDown={dragStart} onPointerMove={drag}
             onPointerUp={release} onPointerCancel={release}
             onLostPointerCapture={event => { if (event.target === event.currentTarget) release(event); }}
@@ -475,37 +382,42 @@ export function PhotoWall() {
             <div className="diary-drum">
               {slots.map(offset => {
                 const slot = center + offset;
-                const i = idx(slot);
-                const photo = photos[i];
-                const src = Math.abs(offset) <= 1 ? photo.src : photo.thumbSrc;
+                const i = wrap(slot, total);
+                const item = photos[i === active ? displayed : i];
+                const clear = loaded.current.has(item.src) ||
+                  (!showFull && !scrub && photo.id === settled && Math.abs(offset) <= 1);
+                const src = clear ? item.src : item.thumbSrc;
+                const fallback = clear ? item.thumbSrc : item.src;
+                const visible = showFull ? i === active || loaded.current.has(src) : near;
                 return (
                   <button
-                    className="diary-print" key={photo.src} type="button"
+                    className="diary-print" key={photos[i].id} type="button"
                     ref={i === active ? current : null}
                     disabled={Math.abs(slot - position) >= 3}
                     tabIndex={i === active ? 0 : -1}
-                    aria-current={i === active} aria-label={(i === active ? '查看大图，' : '切换至') + photo.caption}
+                    aria-current={i === active} aria-label={(i === active ? '查看大图，' : '切换至') + item.caption}
                     style={projection(slot - position)}
                     onClick={event => {
                       if (event.detail && dragged.current) return;
-                      if (active === i) open(i);
+                      if (active === i) open(displayed);
                       else select(slot);
                     }}
                   >
-                    {(near || showFull) && (
+                    {visible && (
                       <>
                         <span className="diary-frame">
-                          <img draggable={false} loading="lazy" src={src} alt={photo.caption}
-                            style={{ objectPosition: photo.objectPosition }}
-                            onError={event => fallbackThumb(event.currentTarget, photo.src)} />
+                          <img draggable={false} loading="lazy" src={src} alt={item.caption}
+                            style={{ objectPosition: item.objectPosition }}
+                            onLoad={event => loaded.current.add(event.currentTarget.getAttribute('src')!)}
+                            onError={event => fallbackThumb(event.currentTarget, fallback)} />
                         </span>
                         <img className="diary-reflection" draggable={false} loading="lazy" src={src} alt=""
-                          style={{ objectPosition: photo.objectPosition }}
-                          onError={event => fallbackThumb(event.currentTarget, photo.src)} />
+                          style={{ objectPosition: item.objectPosition }}
+                          onError={event => fallbackThumb(event.currentTarget, fallback)} />
                       </>
                     )}
                     {i === active && (
-                      <span className="diary-zoom">
+                      <span className="diary-expand">
                         <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.5" fill="none" aria-hidden="true">
                           <path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5" />
                         </svg>
@@ -517,12 +429,14 @@ export function PhotoWall() {
             </div>
           </div>
           <div className="diary-controls wrap">
-            <PhotoCaption index={active} />
-            <div className="diary-pager">
+            <PhotoCaption photos={photos} index={displayed} />
+            {total > 1 && <div className="diary-pager">
               {arrows}
-              <input type="range" min="0" max={total - 1} value={active} aria-label="照片序号"
-                aria-valuetext={'第 ' + (active + 1) + ' 张'} onChange={event => select(+event.target.value, false)} />
-            </div>
+              <input type="range" min="0" max={total - 1} value={scrub?.index ?? active} aria-label="照片序号"
+                aria-valuetext={'第 ' + ((scrub?.index ?? active) + 1) + ' 张'}
+                onChange={event => seek(event.target.valueAsNumber)}
+                onPointerUp={finishSeek} onKeyUp={finishSeek} onBlur={finishSeek} />
+            </div>}
           </div>
         </>
       )}
@@ -538,10 +452,44 @@ export function PhotoWall() {
         <button type="button" className="diary-exit" aria-label="关闭大图" onClick={close}>
           <svg width="22" height="22" viewBox="0 0 22 22" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M4 4l14 14M4 18 18 4" /></svg>
         </button>
-        {showFull && <ViewerPhoto key={photos[active].src} index={active} stage={fullImage} advance={advance} />}
-        {showFull && <PhotoCaption index={active} full />}
+        {showFull && (
+          <>
+            <div className="diary-stage" key={photo.id} ref={fullImage}
+              onPointerDown={event => {
+                if (!event.isPrimary || event.button !== 0) {
+                  swipe.current = null;
+                  return;
+                }
+                swipe.current = { x: event.clientX, y: event.clientY };
+                event.currentTarget.setPointerCapture(event.pointerId);
+              }}
+              onPointerCancel={() => { swipe.current = null; }}
+              onPointerUp={event => {
+                const start = swipe.current;
+                swipe.current = null;
+                if (!start || !event.isPrimary) return;
+                const dx = start.x - event.clientX;
+                if (Math.abs(dx) > Math.max(40, Math.abs(start.y - event.clientY))) advance(Math.sign(dx));
+              }}>
+              <img draggable={false} fetchPriority="high" decoding="async" alt={photo.caption}
+                src={settled === photo.id || loaded.current.has(photo.src) ? photo.src : undefined}
+                onLoad={event => {
+                  const image = event.currentTarget;
+                  loaded.current.add(image.getAttribute('src')!);
+                  fullImage.current!.style.setProperty('--ratio', String(image.naturalWidth / image.naturalHeight));
+                }}
+                onError={event => {
+                  const image = event.currentTarget;
+                  if (image.getAttribute('src') === photo.src) image.src = photo.thumbSrc;
+                  else setError('照片暂时无法加载');
+                }} />
+              {error && <p role="status">{error}</p>}
+            </div>
+            <PhotoCaption photos={photos} index={active} full />
+          </>
+        )}
         {arrows}
       </dialog>
-    </section>
+    </div>
   );
 }

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { preview } from 'vite';
 import { createMemeServer } from '../server/meme-api.mjs';
+import { localGallery } from './gallery-local.mjs';
 
 // 验收使用独立目录与回环端口，模拟生产环境中由 Nginx 提供的静态图片。
 const host = '127.0.0.1';
@@ -41,7 +42,7 @@ try {
         '/api/': { target: `http://${host}:${api.address().port}`, headers: { 'X-Real-IP': host } },
       },
     },
-    plugins: [{
+    plugins: [localGallery, {
       name: 'local-meme-files',
       configurePreviewServer(server) {
         server.middlewares.use('/memes/uploads', serveImage);

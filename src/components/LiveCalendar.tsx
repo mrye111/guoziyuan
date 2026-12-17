@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { content, type StreamDay } from '../data/content';
 import { PlayButton, PlayIcon } from './BiliPlayer';
 import { Timeline } from './Timeline';
+import type { PublicGallery } from '../data/gallery';
 import './archive.css';
 
 const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
@@ -50,7 +51,7 @@ function ReplayLinks({ selected }: { selected?: string }) {
   );
 }
 
-export function LiveHistory() {
+export function LiveHistory({ covers }: Pick<PublicGallery, 'covers'>) {
   const now = new Date();
   const current = monthKey(now);
   const today = current + '-' + pad(now.getDate());
@@ -135,7 +136,7 @@ export function LiveHistory() {
   );
   return (
     <>
-      <Timeline onCalendar={showMonth} />
+      <Timeline onCalendar={showMonth} covers={covers} />
       {calendar}
     </>
   );

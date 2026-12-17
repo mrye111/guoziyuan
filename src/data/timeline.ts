@@ -9,14 +9,12 @@ export interface Moment {
 
 interface Chapter {
   month: string;
-  cover: number;
   moments: Moment[];
 }
 
 export const timeline: Chapter[] = [
   {
     month: '2026-08',
-    cover: 25,
     moments: [
       { day: 18, title: '首播片段，姿态来送藏宝图', source: '切片发布', id: 'BV1u7836xESC' },
       { day: 21, title: 'KTV 歌单里的十二首歌', source: '切片发布', id: 'BV1y38q6sEn9' },
@@ -28,7 +26,6 @@ export const timeline: Chapter[] = [
   },
   {
     month: '2026-09',
-    cover: 26,
     moments: [
       { day: 1, title: '学了一小时的舞，先发一段', source: '本人投稿', id: '1124336744' },
       { day: 2, title: '和能心队完成铁人十八项', source: '切片发布', id: 'BV14VtS6REwW' },
@@ -40,7 +37,6 @@ export const timeline: Chapter[] = [
   },
   {
     month: '2026-10',
-    cover: 27,
     moments: [
       { day: 3, title: '在去横店的路上发来短片', source: '本人投稿', id: '1127900754' },
       { day: 17, title: '武汉小团播，挑战社恐', source: '直播回放', id: 'BV15wJe6BEtV' },
@@ -52,7 +48,6 @@ export const timeline: Chapter[] = [
   },
   {
     month: '2026-11',
-    cover: 31,
     moments: [
       { day: 8, title: '直播间开打 PUBG', source: '直播回放', id: '1132085868' },
       { day: 16, title: '长沙团播，庆祝 BLG 夺冠', source: '直播回放', id: 'BV1FVsw6zEeU' },
@@ -64,7 +59,6 @@ export const timeline: Chapter[] = [
   },
   {
     month: '2026-12',
-    cover: 34,
     moments: [
       { day: 2, title: '换上捷风造型跳舞', source: '切片发布', id: 'BV1PxkvzhEpq' },
       { day: 3, title: '发给果小将们的一封请假信', source: '本人投稿', id: '1135428114' },

@@ -1,10 +1,8 @@
-/* 站点全部内容配置 —— 改内容只动这个文件
+/* 站点静态内容配置。照片、轮播与时光轴封面由相册后台管理
    （streams 回放列表由脚本每日自动更新；开播状态是 public/live-status.json 运行时获取） */
 import streamsData from './streams.json';
 import extraReplays from './bili-streams.json';
 import huya from './huya-streams.json';
-import huyaPhotos from './huya-photos.json';
-import huyaFrames from './huya-frames.json';
 
 export interface LiveStatus {
   isLive: boolean;
@@ -29,6 +27,29 @@ export interface Photo {
   caption: string;
 }
 
+export interface DiaryPhoto extends Photo {
+  id: string;
+  gridSrc: string;
+  objectPosition: string;
+  published: boolean;
+  source?: {
+    url: string;
+    title: string;
+    date: string;
+    kind: string;
+    second?: number;
+    focusX?: number;
+    number?: number;
+  };
+}
+
+export interface Gallery {
+  version: number;
+  photos: DiaryPhoto[];
+  hero: string[];
+  covers: Record<string, string>;
+}
+
 export interface Meme {
   src: string;
   preview?: string;
@@ -40,30 +61,6 @@ export interface SeedMessage {
   name: string;
   text: string;
 }
-
-// 同名照片更新时与 index.html 的首屏预加载链接同步换版。
-const photoRevision = '20261217';
-function photoUrl(n: number, size: 'thumbs' | 'grid' | 'screen' | 'full' | '8k') {
-  const name = `photo-${String(n).padStart(2, '0')}`;
-  const ext = size === 'full' ? 'jpg' : 'webp';
-  return `${import.meta.env.BASE_URL}photos/${size}/${name}.${ext}?v=${photoRevision}`;
-}
-export const screenPhoto = (n: number) => photoUrl(n, 'screen');
-type PhotoSource = (typeof huyaPhotos)[number] & { second?: number; focusX?: number };
-const diaryPhoto = (n: number, caption: string, source?: PhotoSource) => ({
-  src: screenPhoto(n),
-  thumbSrc: photoUrl(n, 'thumbs'),
-  gridSrc: photoUrl(n, 'grid'),
-  fullSrc: photoUrl(n, 'full'),
-  ultraSrc: photoUrl(n, '8k'),
-  objectPosition: `${source?.focusX ?? 50}% 50%`,
-  caption,
-  source,
-});
-const stills = huyaFrames.map(item => diaryPhoto(item.number, item.caption, item));
-const train = stills.find(photo => photo.source?.number === 49)!;
-const lights = stills.find(photo => photo.source?.number === 51)!;
-const wink = stills.find(photo => photo.source?.number === 52)!;
 
 const meme = (n: number, ext: 'gif' | 'jpg' | 'webp') => `${import.meta.env.BASE_URL}memes/meme-${String(n).padStart(2, '0')}.${ext}`;
 const animatedMeme = (n: number, bottom: string): Meme => ({
@@ -94,48 +91,6 @@ export const content = {
      虎牙录像、B 站纯净流与弹幕版分别保留 */
   streams: Array.from(new Map([...streamsData, ...extraReplays, ...huya].map(item =>
     [item.url.replace(/\/$/, ''), item])).values()).sort((a, b) => a.date.localeCompare(b.date)),
-
-  /* Hero 照片轮播（精选） */
-  heroPhotos: [
-    diaryPhoto(23, '眼镜和双麻花辫'),
-    lights,
-    diaryPhoto(15, '镜头前的剪刀手'),
-    diaryPhoto(16, '赛道旁的风'),
-    train,
-    diaryPhoto(14, '出门走一走'),
-  ],
-  winkPhoto: wink,
-  profileFilm: [train, wink, lights],
-
-  /* 果子的日常（真人照片墙） */
-  photos: [
-    ...stills,
-    diaryPhoto(18, '女仆果的 wink'),
-    diaryPhoto(15, '镜头前的剪刀手'),
-    diaryPhoto(16, '赛道旁的风'),
-    diaryPhoto(4, '歪头看镜头'),
-    diaryPhoto(3, '戴上白帽子'),
-    diaryPhoto(6, '拉近一点'),
-    diaryPhoto(7, '短袖和条纹领带'),
-    diaryPhoto(8, '冬天的围巾'),
-    diaryPhoto(9, '夜里的餐厅'),
-    diaryPhoto(10, '夜晚的草地'),
-    diaryPhoto(11, '灯下的侧脸'),
-    diaryPhoto(12, '木门边的午后'),
-    diaryPhoto(13, '车窗前'),
-    diaryPhoto(14, '出门走一走'),
-    diaryPhoto(1, '今天的自拍'),
-    diaryPhoto(2, '晚安'),
-    diaryPhoto(17, '打个招呼'),
-    diaryPhoto(23, '眼镜和双麻花辫'),
-    diaryPhoto(19, '酷酷的猫耳'),
-    diaryPhoto(20, '镜头边的白帽子'),
-    diaryPhoto(21, '夜色'),
-    diaryPhoto(22, '游乐园发箍'),
-    diaryPhoto(5, '和小狗在一起'),
-    diaryPhoto(24, '托腮听你说'),
-    ...huyaPhotos.map(item => diaryPhoto(item.number, item.caption, item)),
-  ],
 
   /* 内置动图的同名 WebP 为首帧，悬停或打开大图时加载 GIF。 */
   memes: [

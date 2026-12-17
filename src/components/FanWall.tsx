@@ -1,9 +1,9 @@
-import { content, screenPhoto } from '../data/content';
+import { content, type Photo } from '../data/content';
 import { useNearScreen, useReveal } from '../hooks/useReveal';
 import { Arrow } from './Nav';
 import { Signature } from './Signature';
 
-export function FanWall() {
+export function FanWall({ photos }: { photos: Photo[] }) {
   const reveal = useReveal();
   const [section, near] = useNearScreen<HTMLElement>();
   return <section ref={section} id="fanwall" className="atelier" aria-labelledby="fanwall-title">
@@ -18,10 +18,10 @@ export function FanWall() {
       </div>
       <div className="atelier-print" aria-hidden="true">
         <div className="atelier-frame">
-          <img decoding="async" src={near ? screenPhoto(16) : undefined} alt="" />
+          <img decoding="async" src={near ? photos[0].src : undefined} alt="" />
         </div>
         <div className="atelier-frame">
-          <img decoding="async" src={near ? screenPhoto(15) : undefined} alt="" />
+          <img decoding="async" src={near ? photos[1].src : undefined} alt="" />
           <Signature />
         </div>
         <svg className="atelier-heart" viewBox="0 0 110 110" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round">

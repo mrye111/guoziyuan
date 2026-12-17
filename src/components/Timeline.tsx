@@ -1,7 +1,6 @@
 import { useRef, useState, type PointerEvent } from 'react';
 import { timeline, type Moment } from '../data/timeline';
-import { screenPhoto } from '../data/content';
-import huyaPhotos from '../data/huya-photos.json';
+import type { DiaryPhoto } from '../data/content';
 import { useNearScreen, usePrefersReducedMotion } from '../hooks/useReveal';
 import { PlayButton, PlayIcon } from './BiliPlayer';
 import { Arrow } from './Nav';
@@ -9,7 +8,6 @@ import './timeline.css';
 
 const chapters = timeline.map(chapter => ({
   ...chapter,
-  portrait: huyaPhotos.find(photo => photo.number === chapter.cover),
   year: chapter.month.slice(0, 4),
   number: chapter.month.slice(5),
 }));
@@ -41,23 +39,26 @@ function EventLink({ month, moment }: { month: string; moment: Moment }) {
   );
 }
 
-function Leaf({ index, near }: { index: number; near: boolean }) {
-  const { portrait, number, cover } = chapters[index];
+function Leaf({ index, near, photo }: { index: number; near: boolean; photo?: DiaryPhoto }) {
   return (
     <>
-      <img decoding="async" draggable={false} src={near ? screenPhoto(cover) : undefined}
-        alt={portrait?.caption ?? ''} />
-      <span className="leaf-date">{number}</span>
-      <span className="leaf-source">封面出处 <Arrow angle={-45} /></span>
+      <img decoding="async" draggable={false} src={near ? photo?.src : undefined}
+        style={{ objectPosition: photo?.objectPosition }} alt={photo?.caption ?? ''} />
+      <span className="leaf-date">{chapters[index].number}</span>
+      {photo?.source && <span className="leaf-source">封面出处 <Arrow angle={-45} /></span>}
     </>
   );
 }
 
-export function Timeline({ onCalendar }: { onCalendar: (month: string) => void }) {
+export function Timeline({ onCalendar, covers }: {
+  onCalendar: (month: string) => void;
+  covers: Record<string, DiaryPhoto>;
+}) {
   const [section, near] = useNearScreen<HTMLElement>();
   const [page, setPage] = useState({ current: chapters.length - 1, previous: -1 });
   const { current, previous } = page;
   const chapter = chapters[current];
+  const cover = covers[chapter.month];
   const reduced = usePrefersReducedMotion();
   const start = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
@@ -128,8 +129,8 @@ export function Timeline({ onCalendar }: { onCalendar: (month: string) => void }
               <div className="book-rings" aria-hidden="true">
                 {Array.from({ length: 8 }, (_, i) => <i key={i} />)}
               </div>
-              <a className="time-leaf" draggable={false} href={chapter.portrait?.url} target="_blank"
-                aria-label={`打开 ${chapter.month} 月封面的虎牙原帖`} rel="noopener noreferrer"
+              <a className="time-leaf" draggable={false} href={cover?.source?.url} target="_blank"
+                aria-label={cover?.source ? `打开 ${chapter.month} 月封面出处` : undefined} rel="noopener noreferrer"
                 onPointerDown={event => {
                   if (event.button !== 0 || !event.isPrimary) return;
                   swiped.current = false;
@@ -138,13 +139,13 @@ export function Timeline({ onCalendar }: { onCalendar: (month: string) => void }
                 }}
                 onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
                 onClick={event => { if (event.detail && swiped.current) event.preventDefault(); }}>
-                <Leaf index={current} near={near} />
+                <Leaf index={current} near={near} photo={cover} />
               </a>
               {previous >= 0 && !reduced && (
                 <div key={`${previous}-${current}`} aria-hidden="true"
                   className={`time-leaf turning ${current < previous ? 'rewind' : ''}`}
                   onAnimationEnd={() => setPage({ current, previous: -1 })}>
-                  <Leaf index={previous} near={near} />
+                  <Leaf index={previous} near={near} photo={covers[chapters[previous].month]} />
                 </div>
               )}
             </div>

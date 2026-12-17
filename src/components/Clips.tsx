@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import biliClips from '../data/bili-clips.json';
-import { content, screenPhoto, type LiveStatus } from '../data/content';
+import { content, type LiveStatus } from '../data/content';
 import { useNearScreen } from '../hooks/useReveal';
 import { replayLabel } from '../data/replays';
 import { Arrow } from './Nav';
@@ -40,13 +40,13 @@ function pickClips() {
 
 const highlights = pickClips();
 
-function Spotlight({ status, near }: { status: LiveStatus | null; near: boolean }) {
+function Spotlight({ status, image }: { status: LiveStatus | null; image?: string }) {
   const video = status?.isLive ? undefined : replay;
   const title = video ? replayLabel(video) : status?.roomName || '果子的直播间';
   const embedded = video && biliId(video.url);
   const poster = (
     <>
-      <img src={near ? screenPhoto(4) : undefined} alt="" decoding="async" />
+      <img src={image} alt="" decoding="async" />
       <span className="cinema-feature-copy">
         <span className="cinema-feature-meta">
           {video ? (
@@ -178,7 +178,7 @@ function ClipLibrary() {
   );
 }
 
-export function Clips({ status }: { status: LiveStatus | null }) {
+export function Clips({ status, poster }: { status: LiveStatus | null; poster: string }) {
   const [section, near] = useNearScreen<HTMLElement>(140);
   return (
     <section ref={section} id="clips" className="cinema" aria-labelledby="cinema-heading">
@@ -191,7 +191,7 @@ export function Clips({ status }: { status: LiveStatus | null }) {
           <a href="#calendar">直播日历 <Arrow angle={90} /></a>
         </header>
         <div className="cinema-stage">
-          <Spotlight status={status} near={near} />
+          <Spotlight status={status} image={near ? poster : undefined} />
           {highlights.length > 0 && (
             <div className="cinema-picks">
               <h3>高能切片</h3>
