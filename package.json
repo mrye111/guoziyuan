@@ -15,6 +15,7 @@
     "fetch-live-status": "node scripts/fetch-live-status.mjs"
   },
   "dependencies": {
+    "@babel/parser": "7.29.9",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "sharp": "0.35.6"

@@ -25,10 +25,10 @@ jobs:
         id: bili
         continue-on-error: true
         run: node scripts/fetch-replays.mjs
-      - name: Sync Bilibili clip links
+      - name: Archive published Bilibili clips
         id: clips
         continue-on-error: true
-        run: node scripts/fetch-clips.mjs
+        run: node scripts/fetch-clips.mjs --from-site
       - name: Commit if changed
         run: |
           git config user.name "github-actions[bot]"

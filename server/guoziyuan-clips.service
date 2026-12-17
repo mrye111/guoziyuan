@@ -1,0 +1,18 @@
+[Unit]
+Description=Update Guoziyuan Bilibili clips
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/opt/guoziyuan/clip-sync
+Environment=CLIPS_OUT=/opt/guoziyuan/clip-sync/data/bili-clips.json
+ExecStart=/usr/bin/node scripts/fetch-clips.mjs
+TimeoutStartSec=3min
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/guoziyuan/clip-sync/data
+UMask=0022

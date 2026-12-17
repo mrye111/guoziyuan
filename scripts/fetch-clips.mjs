@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 /**
- * 从越过季风的「果子」合集增量同步 B 站切片元数据。仅请求 JSON，不下载封面或视频。
- * 用法：node scripts/fetch-clips.mjs
+ * 从果子合集和已收录 UP 主的最新公开投稿增量同步 B 站切片。
+ * 定时任务使用 CLIPS_OUT 指定独立清单，GitHub 使用 --from-site 归档正式站的最新清单。
  */
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
 
 const mid = '44883841';
 const season = '8904357';
 const author = '越过季风';
+const keywords = ['果子 能心', '姿态 果子', '果子 团播', '果子 AJ'];
 const pageSize = 30;
-const output = new URL('../src/data/bili-clips.json', import.meta.url);
+const output = process.env.CLIPS_OUT ? pathToFileURL(process.env.CLIPS_OUT)
+  : new URL('../src/data/bili-clips.json', import.meta.url);
 const headers = {
   Referer: `https://space.bilibili.com/${mid}/lists/${season}?type=season`,
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
@@ -62,7 +65,8 @@ function isClip(item) {
 
 function normalizeCover(raw) {
   const cover = new URL(raw?.startsWith('//') ? 'https:' + raw : raw);
-  if (!['http:', 'https:'].includes(cover.protocol)) throw new Error('封面地址无效');
+  if (!['http:', 'https:'].includes(cover.protocol) || !cover.hostname.endsWith('.hdslb.com') ||
+      cover.username || cover.password || cover.port) throw new Error('封面地址无效');
   cover.protocol = 'https:';
   return cover.href;
 }
@@ -76,28 +80,82 @@ function asClip(id, item, previous) {
   const clip = {
     title: previous?.title || item.title.trim(),
     duration: previous?.duration || `${two(Math.floor(seconds / 60))}:${two(seconds % 60)}`,
-    author: previous?.author || author,
+    author: previous?.author || item?.author || author,
     url: `https://www.bilibili.com/video/${id}`,
     cover: normalizeCover(previous?.cover || item?.pic),
     published: previous?.published || new Date((item.pubdate + 8 * 3600) * 1000).toISOString().slice(0, 10),
   };
+  const stamp = previous?.publishedAt ?? item?.pubdate;
+  if (Number.isSafeInteger(stamp) && stamp > 0 &&
+      new Date((stamp + 8 * 3600) * 1000).toISOString().slice(0, 10) === clip.published) {
+    clip.publishedAt = stamp;
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(clip.published) || !/^\d+:[0-5]\d$/.test(clip.duration)) {
     throw new Error(`${id} 日期或时长格式错误`);
   }
   return clip;
 }
 
+async function collect(since) {
+  const { searchClips } = await import('./bili-clip-search.mjs');
+  const entries = new Map();
+  let completed = 0;
+  for (const keyword of keywords) {
+    if (keyword !== keywords[0]) await pause(1200);
+    try {
+      const videos = await searchClips(keyword, headers, since);
+      for (const item of videos) entries.set(item.bvid, item);
+      completed++;
+    } catch (error) {
+      console.warn(`搜索「${keyword}」失败：${error.message}`);
+      if (error.message.includes('HTTP')) break;
+    }
+  }
+  try {
+    const seasonClips = await getSeason();
+    for (const [id, item] of seasonClips) if (!entries.has(id)) entries.set(id, item);
+    console.log(`合集 ${seasonClips.size} 条，关键词搜索成功 ${completed}/${keywords.length}`);
+  } catch (error) {
+    if (!completed) throw new Error(`本次未能读取最新投稿和合集：${error.message}`);
+    console.warn(`合集暂时无法读取，沿用已收录条目：${error.message}`);
+  }
+  if (!completed) process.exitCode = 1;
+  return entries;
+}
+
+async function readSite() {
+  const response = await fetch('https://guoziyuan.cn/bili-clips.json', {
+    signal: AbortSignal.timeout(15000), redirect: 'error',
+  });
+  if (!response.ok) throw new Error(`正式站 HTTP ${response.status}`);
+  const clips = await response.json();
+  if (!Array.isArray(clips) || !clips.length) throw new Error('正式站切片为空');
+  return clips;
+}
+
 async function main() {
   const original = await readFile(output, 'utf8');
   const existing = JSON.parse(original.replace(/^\uFEFF/, ''));
-  const seasonClips = await getSeason();
+  const mirror = process.argv.includes('--from-site');
+  const latest = Math.max(...existing.map(clip => Date.parse(clip.published + 'T00:00:00+08:00')));
+  if (!Number.isFinite(latest)) throw new Error('无法确定增量起点');
+  // 往前重叠一天，补录延迟收录的投稿。
+  const entries = mirror ? new Map() : await collect(latest / 1000 - 86400);
   const clips = new Map();
+  const before = new Set(existing.map(clip => clip.url)).size;
   // 保留原有选片及人工编辑的标题。仅给缺少元数据的旧条目补查详情。
-  for (const clip of existing) {
-    const id = clip.url.match(/\/video\/(BV[0-9A-Za-z]{10})(?:[/?#]|$)/)?.[1];
-    if (!id) throw new Error(`本地视频链接无效 ${clip.url}`);
-    if (clips.has(id)) continue;
-    let item = seasonClips.get(id);
+  const source = mirror ? [...existing, ...await readSite()] : existing;
+  for (const clip of source) {
+    const id = clip.url.match(/^https:\/\/www\.bilibili\.com\/video\/(BV[0-9A-Za-z]{10})(?:[/?#]|$)/)?.[1];
+    if (!id || !clip.title?.trim() || !clip.author?.trim()) throw new Error('切片元数据无效');
+    const previous = clips.get(id);
+    if (previous) {
+      if (!previous.publishedAt && clip.publishedAt) {
+        clips.set(id, asClip(id, { pubdate: clip.publishedAt }, previous));
+      }
+      continue;
+    }
+    let item = entries.get(id);
     if (!item && (!clip.cover || !clip.published)) {
       await pause(400);
       item = await getData('/x/web-interface/view?bvid=' + id);
@@ -105,12 +163,12 @@ async function main() {
     }
     clips.set(id, asClip(id, item, clip));
   }
-  const before = clips.size;
-  for (const [id, item] of seasonClips) {
+  for (const [id, item] of entries) {
     if (!clips.has(id) && isClip(item)) clips.set(id, asClip(id, item));
   }
 
-  const sorted = [...clips.values()].sort((a, b) => b.published.localeCompare(a.published));
+  const sorted = [...clips.values()].sort((a, b) => b.published.localeCompare(a.published)
+    || (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
   const next = JSON.stringify(sorted, null, 2) + '\n';
   if (next !== original) {
     const temp = new URL(`bili-clips.json.${process.pid}.tmp`, output);
@@ -122,7 +180,7 @@ async function main() {
       await rm(temp, { force: true });
     }
   }
-  console.log(`合集 ${seasonClips.size} 条，新增 ${clips.size - before} 条，共 ${clips.size} 条切片`);
+  console.log(`新增 ${clips.size - before} 条，共 ${clips.size} 条切片，最新发布日 ${sorted[0].published}`);
 }
 
 main().catch((error) => {

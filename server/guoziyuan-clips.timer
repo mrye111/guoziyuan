@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Guoziyuan clips twice an hour
+
+[Timer]
+OnCalendar=*-*-* *:15,45:00
+Persistent=true
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

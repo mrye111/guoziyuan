@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import biliClips from '../data/bili-clips.json';
 import { content, type LiveStatus } from '../data/content';
 import { useNearScreen } from '../hooks/useReveal';
@@ -14,31 +14,128 @@ interface Clip {
   url: string;
   cover?: string;
   published?: string;
+  publishedAt?: number;
 }
 
 const pageSize = 8;
-const clips: Clip[] = biliClips;
+const refreshInterval = 10 * 60_000;
 const seconds = (duration: string) => duration.split(':').reduce((n, part) => n * 60 + Number(part), 0);
-const latestFirst = (a: Clip, b: Clip) => (b.published || '').localeCompare(a.published || '');
+const latestFirst = (a: Clip, b: Clip) =>
+  (b.published || '').localeCompare(a.published || '') || (b.publishedAt ?? 0) - (a.publishedAt ?? 0);
+
+function readClip(value: unknown): Clip | undefined {
+  if (!value || typeof value !== 'object') return;
+  const { title, author, duration, url, cover, published, publishedAt } = value as Partial<Clip>;
+  if (typeof title !== 'string' || !title.trim() || typeof author !== 'string' || !author.trim()) return;
+  if (typeof duration !== 'string' || !/^\d+:[0-5]\d$/.test(duration)) return;
+  const length = seconds(duration);
+  if (!Number.isSafeInteger(length) || length <= 0) return;
+  if (typeof url !== 'string' || typeof cover !== 'string') return;
+  const id = biliId(url);
+  const canonical = `https://www.bilibili.com/video/${id}`;
+  if (!id || url.split(/[?#]/, 1)[0].replace(/\/$/, '') !== canonical) return;
+  if (typeof published !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(published)) return;
+  const date = Date.parse(published);
+  if (!Number.isFinite(date) || !new Date(date).toISOString().startsWith(published)) return;
+  if (publishedAt !== undefined && (!Number.isSafeInteger(publishedAt) || publishedAt <= 0
+    || publishedAt >= Date.UTC(10000, 0) / 1000)) return;
+  try {
+    const image = new URL(cover);
+    if (image.protocol !== 'https:' || image.username || image.password || image.port
+      || !/(^|\.)hdslb\.com$/.test(image.hostname)) return;
+    return {
+      title: title.trim(), author: author.trim(), duration, published, publishedAt,
+      url: canonical, cover: image.href,
+    };
+  } catch {
+    return;
+  }
+}
+
+function mergeClips(current: Clip[], updates: Clip[]) {
+  const byId = new Map(current.map(item => [biliId(item.url), item]));
+  for (const item of updates) {
+    const id = biliId(item.url);
+    const previous = byId.get(id);
+    byId.set(id, {
+      ...item,
+      title: previous?.title ?? item.title,
+      publishedAt: item.publishedAt ?? previous?.publishedAt,
+    });
+  }
+  return [...byId.values()];
+}
+
+function useClips() {
+  const [clips, setClips] = useState<Clip[]>(biliClips);
+  useEffect(() => {
+    let timer: number;
+    let nextRefresh = 0;
+    let pending: AbortController | undefined;
+
+    function pause() {
+      window.clearTimeout(timer);
+      pending?.abort();
+      pending = undefined;
+    }
+
+    function schedule() {
+      pause();
+      if (!document.hidden) timer = window.setTimeout(refresh, Math.max(0, nextRefresh - Date.now()));
+    }
+
+    async function refresh() {
+      const request = new AbortController();
+      pending = request;
+      const timeout = window.setTimeout(() => request.abort(), 15_000);
+      try {
+        const response = await fetch('/bili-clips.json', {
+          cache: 'no-cache', redirect: 'error', signal: request.signal,
+        });
+        if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) return;
+        const data: unknown = await response.json();
+        if (request.signal.aborted || !Array.isArray(data)) return;
+        const updates = data.map(readClip).filter(item => item !== undefined);
+        if (updates.length) setClips(current => mergeClips(current, updates));
+      } catch {
+        // 首次部署尚无运行时清单或网络中断时，仍然展示已加载的切片。
+      } finally {
+        window.clearTimeout(timeout);
+        if (pending === request) {
+          pending = undefined;
+          nextRefresh = Date.now() + refreshInterval;
+          schedule();
+        }
+      }
+    }
+
+    schedule();
+    document.addEventListener('visibilitychange', schedule);
+    return () => {
+      document.removeEventListener('visibilitychange', schedule);
+      pause();
+    };
+  }, []);
+  return clips;
+}
 
 // 同一天优先提供能在站内播放的回放，避免跳到更早的 B 站录像。
 const lastStream = content.streams.at(-1);
 const replay = content.streams.find(item => item.date === lastStream?.date && biliId(item.url)) ?? lastStream;
 
-function pickClips() {
+function pickClips(clips: Clip[]) {
   const byId = new Map(clips.map(item => [biliId(item.url), item]));
   const pins = [...new Set(content.pinnedClips.map(id => id.trim()))]
     .map(id => byId.get(id))
     .filter(item => item !== undefined);
-  // 采集数据只精确到日期，同日优先选短片，两个自动席位尽量来自不同作者。
+  // 当天有精确发布时间时优先用它。第二席仅在最新候选日期内兼顾不同作者。
   const recent = [...clips].sort((a, b) => latestFirst(a, b) || seconds(a.duration) - seconds(b.duration));
   const first = pins[0] ?? recent[0];
   if (!first) return [];
-  const second = pins[1] ?? recent.find(item => item.author !== first.author) ?? recent.find(item => item.url !== first.url);
+  const next = recent.find(item => item.url !== first.url);
+  const second = pins[1] ?? recent.find(item => item.published === next?.published && item.author !== first.author) ?? next;
   return second ? [first, second] : [first];
 }
-
-const highlights = pickClips();
 
 function Spotlight({ status, image }: { status: LiveStatus | null; image?: string }) {
   const video = status?.isLive ? undefined : replay;
@@ -76,13 +173,13 @@ function Spotlight({ status, image }: { status: LiveStatus | null; image?: strin
 }
 
 function ClipCard({ item, near = true }: { item: Clip; near?: boolean }) {
-  const [failed, setFailed] = useState(false);
+  const [failedCover, setFailedCover] = useState<string>();
   return (
     <PlayButton className="cinema-link" video={item}
       label={'播放切片《' + item.title + '》 · ' + item.author + ' · ' + item.duration}>
       <span className="cinema-cover">
-        {near && item.cover && !failed ? (
-          <img src={item.cover} referrerPolicy="no-referrer" alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+        {near && item.cover && item.cover !== failedCover ? (
+          <img src={item.cover} referrerPolicy="no-referrer" alt="" loading="lazy" decoding="async" onError={() => setFailedCover(item.cover)} />
         ) : (
           <i aria-hidden="true">Guozi</i>
         )}
@@ -97,7 +194,7 @@ function ClipCard({ item, near = true }: { item: Clip; near?: boolean }) {
   );
 }
 
-function ClipLibrary() {
+function ClipLibrary({ clips }: { clips: Clip[] }) {
   const library = useRef<HTMLDetailsElement>(null);
   const [query, setQuery] = useState('');
   const [order, setOrder] = useState('latest');
@@ -180,6 +277,8 @@ function ClipLibrary() {
 
 export function Clips({ status, poster }: { status: LiveStatus | null; poster: string }) {
   const [section, near] = useNearScreen<HTMLElement>(140);
+  const clips = useClips();
+  const highlights = useMemo(() => pickClips(clips), [clips]);
   return (
     <section ref={section} id="clips" className="cinema" aria-labelledby="cinema-heading">
       <div className="wrap">
@@ -199,7 +298,7 @@ export function Clips({ status, poster }: { status: LiveStatus | null; poster: s
             </div>
           )}
         </div>
-        {clips.length > 0 && <ClipLibrary />}
+        {clips.length > 0 && <ClipLibrary clips={clips} />}
       </div>
     </section>
   );

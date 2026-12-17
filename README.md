@@ -45,7 +45,7 @@ npm run test:server  # 仅在回环地址运行后端防护回归
 
 ## 直播、回放与高能切片
 
-放映厅在开播时展示虎牙直播间，休息时从最近收录日优先选择可站内播放的 B 站回放。`src/data/content.ts` 的 `pinnedClips` 接受切片清单中的 BV 号，按顺序置顶最多两条。空位按发布日期从新到旧补齐，同日优先短片，尽量选择不同作者。点「浏览全部切片」可搜索、排序和翻页。
+放映厅在开播时展示虎牙直播间，休息时从最近收录日优先选择可站内播放的 B 站回放。`src/data/content.ts` 的 `pinnedClips` 接受切片清单中的 BV 号，按顺序置顶最多两条。空位优先展示最新发布的切片，同一天内按发布时间排序，第二条兼顾不同作者。点「浏览全部切片」可搜索、排序和翻页。
 
 日历合并不同来源，按播放地址去重，月度统计同时列出日期数和录像条数。同一天可能有多段录像，也可能收录了不同平台的版本。空白日期表示未收录回放。
 
@@ -54,12 +54,16 @@ npm run test:server  # 仅在回环地址运行后端防护回归
 | `src/data/streams.json` | [B 站果子纯净流录播](https://space.bilibili.com/3707028832783215/lists/8892206?type=season) | `npm run fetch-replays` |
 | `src/data/huya-streams.json` | [虎牙直播录像](https://www.huya.com/video/u/1199666136547?tabName=live&pageIndex=1) | `npm run fetch-huya`，合并新数据并保留历史 |
 | `src/data/bili-streams.json` | [B 站补充录播](https://space.bilibili.com/44883841/upload/video) | 人工整理链接 |
-| `src/data/bili-clips.json` | [果子合集](https://space.bilibili.com/44883841/lists/8904357?type=season)等 B 站投稿 | `npm run fetch-clips` 同步合集，其他 UP 主的投稿可手动补入 |
+| `src/data/bili-clips.json` | [果子合集](https://space.bilibili.com/44883841/lists/8904357?type=season)与已收录 UP 主的 B 站投稿 | `npm run fetch-clips` 抓取合集与近期投稿，`npm run fetch-clips -- --from-site` 合并线上清单 |
 | `public/live-status.json` | [虎牙 158924](https://www.huya.com/158924) | 本地运行 `npm run fetch-live-status`，线上服务器由 cron 单独更新 |
 
-`.github/workflows/update-replays.yml` 每天北京时间 11:17 分别同步虎牙录像、B 站纯净流回放和切片合集。更新进入仓库后，需要重新构建前端才会出现在日历中。默认 Actions 令牌产生的推送通常不会触发部署工作流，可以单独运行 Deploy。开播状态独立于前端构建，浏览器每 2 分钟轮询一次。服务器定时任务使用 `LIVE_STATUS_OUT` 指向站点根目录的状态文件。
+正式站每小时第 15 和 45 分钟运行 `guoziyuan-clips.timer`，根据 `scripts/bili-clip-search.mjs` 中的 UP 主 UID、标题和时长筛选 B 站最新搜索结果，并合并原有合集。搜索范围受公开页面收录进度影响。切片按 BV 号去重，保留手动标题，写入完成后原子替换清单。页面打开时加载 `/bili-clips.json`，可见期间每 10 分钟复查一次，读取失败时保留已加载的切片。
+
+`.github/workflows/update-replays.yml` 每天北京时间 11:17 计划同步虎牙录像、B 站纯净流回放并将线上切片清单归档到仓库。回放数据进入日历仍需构建前端。开播状态由服务器定时任务使用 `LIVE_STATUS_OUT` 单独更新，浏览器每 2 分钟轮询一次。
 
 高能切片与日历中的 B 站回放共用[官方外链播放器](https://player.bilibili.com/)。点击后按 BV 号加载，关闭后移除播放器。虎牙回放仍在新标签页打开。站点只保存视频信息和链接，封面由浏览器按需从 B 站加载。同步按 BV 号合并，保留其他 UP 主的手动选片。来源不可用时保留上次成功的清单。
+
+部署切片同步服务时，将 `package.json`、`package-lock.json` 和 `scripts/{fetch-clips,bili-clip-search}.mjs` 放入 `/opt/guoziyuan/clip-sync/`，执行 `npm ci --omit=dev --legacy-peer-deps --ignore-scripts`。首次部署将 `src/data/bili-clips.json` 复制为 `data/bili-clips.json`，该目录由服务账号写入、Nginx 读取。安装 `server/guoziyuan-clips.{service,timer}` 至 `/etc/systemd/system/`，执行 `systemctl daemon-reload` 和 `systemctl enable --now guoziyuan-clips.timer`。在站点 `server` 块引入 `server/guoziyuan-clips.conf` 的已安装副本，检查配置并重载 Nginx。可随时用 `systemctl start guoziyuan-clips.service` 补跑，用 `journalctl -u guoziyuan-clips.service` 查看结果。
 
 ## 表情包广场（公开上传）
 
