@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { DiaryPhoto as Photo, Gallery } from '../data/content';
+import { AccountSettings, AdminBrand, AdminLogin, Icon } from './AdminAccount';
 import './GalleryAdmin.css';
 
 type Source = NonNullable<Photo['source']>;
-type Panel = '照片库' | '首页轮播' | '时光轴封面';
+type Panel = '照片库' | '首页轮播' | '时光轴封面' | '账号设置';
+type Session = { username: string };
 type Picker = { month: string } | { slot: number };
-const panels: Panel[] = ['照片库', '首页轮播', '时光轴封面'];
+const panels: Panel[] = ['照片库', '首页轮播', '时光轴封面', '账号设置'];
 const formats = ['image/jpeg', 'image/png', 'image/webp'];
 
 class GalleryError extends Error {
@@ -14,16 +16,16 @@ class GalleryError extends Error {
   }
 }
 
-async function request(key: string, body?: Gallery | File): Promise<Gallery> {
+async function api<T>(path: string, method = 'GET', body?: object): Promise<T> {
   const file = body instanceof File;
-  const headers = new Headers({ Authorization: `Bearer ${key}` });
+  const headers = new Headers();
   if (body) headers.set('Content-Type', file ? body.type : 'application/json');
-  const response = await fetch(file ? '/api/gallery/upload' : '/api/gallery/admin', {
-    method: file ? 'POST' : body ? 'PUT' : 'GET',
+  const response = await fetch(`/api/gallery/${path}`, {
+    method,
     body: file ? body : JSON.stringify(body),
     headers,
     cache: 'no-store',
-    credentials: 'omit',
+    credentials: 'same-origin',
     redirect: 'error',
     signal: AbortSignal.timeout(60000),
   });
@@ -31,6 +33,14 @@ async function request(key: string, body?: Gallery | File): Promise<Gallery> {
   if (!response.ok) {
     throw new GalleryError(result?.error || `请求失败（${response.status}）`, response.status);
   }
+  if (!result) throw new GalleryError('服务暂时不可用，请重试。', 502);
+  return result;
+}
+
+async function request(body?: Gallery | File): Promise<Gallery> {
+  const result = body instanceof File
+    ? await api<Gallery>('upload', 'POST', body)
+    : await api<Gallery>('admin', body ? 'PUT' : 'GET', body);
   if (!Array.isArray(result?.photos) || !Array.isArray(result.hero) || !result.covers
       || !Number.isInteger(result.version)) {
     throw new GalleryError('返回的照片数据不完整，请重新加载。', 502);
@@ -160,8 +170,11 @@ function PhotoPicker({ gallery, picker, choose, close }: {
 }
 
 export function GalleryAdmin() {
-  const key = useRef('');
   const fileInput = useRef<HTMLInputElement>(null);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const [mobile, setMobile] = useState(() => matchMedia('(max-width: 800px)').matches);
+  const [checking, setChecking] = useState(true);
+  const [username, setUsername] = useState('');
   const [saved, setSaved] = useState<Gallery>();
   const [gallery, setGallery] = useState<Gallery>();
   const [panel, setPanel] = useState<Panel>('照片库');
@@ -174,6 +187,43 @@ export function GalleryAdmin() {
   const [notice, setNotice] = useState('');
   const [conflict, setConflict] = useState(false);
   const dirty = JSON.stringify(saved) !== JSON.stringify(gallery);
+
+  useEffect(() => {
+    const screen = matchMedia('(max-width: 800px)');
+    const resize = () => setMobile(screen.matches);
+    screen.addEventListener('change', resize);
+    return () => screen.removeEventListener('change', resize);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function restore() {
+      try {
+        const session = await api<Session>('session');
+        if (!active) return;
+        const data = await request();
+        if (active) {
+          reset(data);
+          setUsername(session.username);
+        }
+      } catch (e) {
+        if (active && !(e instanceof GalleryError && e.status === 401)) {
+          setError('暂时无法恢复登录，请重新登录。');
+        }
+      } finally {
+        if (active) setChecking(false);
+      }
+    }
+    void restore();
+    const verifyReturn = (event: PageTransitionEvent) => {
+      if (event.persisted) location.reload();
+    };
+    window.addEventListener('pageshow', verifyReturn);
+    return () => {
+      active = false;
+      window.removeEventListener('pageshow', verifyReturn);
+    };
+  }, []);
 
   useEffect(() => {
     if (!dirty && !busy) return;
@@ -195,13 +245,21 @@ export function GalleryAdmin() {
     setPicker(undefined);
   }
 
-  function logout() {
-    if (dirty && !window.confirm('有未保存的修改，确定放弃并退出吗？')) return;
-    key.current = '';
+  function signedOut() {
+    setUsername('');
     reset();
     setQuery('');
     setFilter('全部');
     setPanel('照片库');
+  }
+
+  function logout() {
+    if (dirty && !window.confirm('有未保存的修改，确定放弃并退出吗？')) return;
+    drawer.current?.close();
+    void perform('退出中…', async () => {
+      await api('logout', 'POST');
+      signedOut();
+    });
   }
 
   async function perform(label: string, action: () => Promise<void>) {
@@ -212,6 +270,13 @@ export function GalleryAdmin() {
     try {
       await action();
     } catch (e) {
+      if (e instanceof GalleryError && e.status === 401 && username) {
+        setUsername('');
+        setEditing(undefined);
+        setPicker(undefined);
+        setError(dirty ? '登录已过期。请重新登录后继续编辑。' : '登录已过期，请重新登录。');
+        return;
+      }
       if (e instanceof GalleryError && e.status === 409) setConflict(true);
       setError(e instanceof GalleryError ? e.message : '连接中断，请检查网络后重试。');
     } finally {
@@ -221,20 +286,38 @@ export function GalleryAdmin() {
 
   function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const input = event.currentTarget.elements.namedItem('accessKey') as HTMLInputElement;
-    const value = input.value.trim();
-    input.value = '';
-    if (!value) return setError('请输入管理密钥。');
-    void perform('验证中…', async () => {
-      const data = await request(value);
-      key.current = value;
-      reset(data);
+    const form = new FormData(event.currentTarget);
+    const name = String(form.get('username')).trim();
+    if (!name) return setError('请输入账号。');
+    void perform('登录中…', async () => {
+      const session = await api<Session>('login', 'POST', { username: name, password: form.get('password') });
+      const data = await request();
+      if (!dirty) reset(data);
+      else setConflict(data.version !== saved?.version);
+      setUsername(session.username);
+    });
+  }
+
+  function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (dirty) return;
+    const form = new FormData(event.currentTarget);
+    const currentPassword = form.get('currentPassword');
+    const newPassword = String(form.get('newPassword'));
+    if (newPassword !== form.get('confirmPassword')) return setError('两次输入的新密码不一致。');
+    if ([...newPassword].length < 12 || [...newPassword].length > 128) {
+      return setError('新密码需要 12 至 128 个字符。');
+    }
+    void perform('修改中…', async () => {
+      await api('password', 'PUT', { currentPassword, newPassword });
+      signedOut();
+      setNotice('密码已更新，请使用新密码登录。');
     });
   }
 
   function reload() {
     if (dirty && !window.confirm('加载最新版本会放弃本页未保存的修改，确定继续吗？')) return;
-    void perform('加载中…', async () => reset(await request(key.current)));
+    void perform('加载中…', async () => reset(await request()));
   }
 
   function change(data: Gallery) {
@@ -258,7 +341,7 @@ export function GalleryAdmin() {
       return;
     }
     void perform('保存中…', async () => {
-      reset(await request(key.current, gallery));
+      reset(await request(gallery));
       setNotice('更改已保存');
     });
   }
@@ -275,12 +358,13 @@ export function GalleryAdmin() {
           continue;
         }
         try {
-          const data = await request(key.current, file);
+          const data = await request(file);
           reset(data);
           count++;
           setFilter('草稿');
           setQuery('');
         } catch (e) {
+          if (e instanceof GalleryError && e.status === 401) throw e;
           if (!(e instanceof GalleryError) || ![400, 413, 415, 422].includes(e.status)) {
             if (e instanceof GalleryError && e.status === 409) setConflict(true);
             const reason = e instanceof GalleryError ? e.message : '网络连接中断，请先刷新确认上传结果。';
@@ -295,22 +379,8 @@ export function GalleryAdmin() {
     });
   }
 
-  const brand = <div className="ga-brand"><img src="/favicon.svg" alt="" />果子园</div>;
-  if (!gallery) {
-    return (
-      <main className="ga ga-login">
-        <form onSubmit={login} autoComplete="off">
-          {brand}
-          <h1>照片管理</h1>
-          <label>管理密钥<input type="password" name="accessKey" required autoComplete="off"
-            placeholder="请输入独立管理密钥" disabled={!!busy} /></label>
-          {error && <p role="alert" className="ga-error">{error}</p>}
-          <button className="ga-button ga-primary" disabled={!!busy}>{busy || '进入管理页'}</button>
-          <a href="/">返回首页</a>
-        </form>
-      </main>
-    );
-  }
+  if (checking) return <main className="ga ga-loading" role="status"><AdminBrand /></main>;
+  if (!username || !gallery) return <AdminLogin onSubmit={login} busy={busy} error={error} notice={notice} />;
 
   const { photos, hero, covers } = gallery;
   const months = Object.keys(covers).sort();
@@ -347,100 +417,138 @@ export function GalleryAdmin() {
     </div> : error && <p className="ga-error" role="alert">{error}</p>}
   </>;
 
+  const sidebar = (
+    <aside className="ga-sidebar">
+      <div className="ga-row">
+        <AdminBrand />
+        {mobile && <button type="button" aria-label="关闭菜单" onClick={() => drawer.current?.close()}>
+          <Icon name="关闭" />
+        </button>}
+      </div>
+      <nav className="ga-tabs" aria-label="后台菜单">
+        {panels.map((name, i) => (
+          <button type="button" key={name} disabled={!!busy}
+            aria-current={panel === name ? 'page' : undefined} onClick={() => {
+              drawer.current?.close();
+              setPanel(name);
+              setError('');
+              setNotice('');
+              window.scrollTo({ top: 0, behavior: 'instant' });
+            }}>
+            <Icon name={name} />{name}
+            {name !== '账号设置' && <span>{[photos.length, hero.length, months.length][i]}</span>}
+          </button>
+        ))}
+      </nav>
+      <a className="ga-site" href="/" target="_blank" rel="noopener noreferrer"><Icon name="前台" />查看网站</a>
+      <div className="ga-user">
+        <span aria-hidden="true">{username[0].toUpperCase()}</span>
+        <strong title={username}>{username}</strong>
+        <button type="button" className="ga-logout" aria-label="退出登录" title="退出登录" disabled={!!busy}
+          onClick={logout}><Icon name="退出" /></button>
+      </div>
+    </aside>
+  );
+
   return (
-    <main className="ga">
-      <header className="ga-header">
-        <div className="ga-wrap">
-          {brand}<h1>照片管理</h1>
-          <div className="ga-actions">
-            {status}
-            <button type="button" className="ga-link" disabled={!!busy} onClick={() => {
-              if (!dirty || conflict) return reload();
-              if (window.confirm('放弃全部未保存的修改吗？')) reset(saved);
-            }}>{dirty && !conflict ? '撤销更改' : '刷新'}</button>
-            {submit}
+    <div className="ga ga-shell">
+      {mobile ? <dialog className="ga-drawer" ref={drawer} aria-label="管理菜单"
+        onClick={event => { if (event.target === event.currentTarget) drawer.current?.close(); }}>
+        {sidebar}
+      </dialog> : sidebar}
+      <main className="ga-workspace">
+        <header className="ga-header">
+          <div className="ga-wrap">
+            {mobile && <button type="button" className="ga-menu" aria-label="打开菜单"
+              aria-haspopup="dialog" onClick={() => drawer.current?.showModal()}><Icon name="菜单" /></button>}
+            <h1>{panel}</h1>
+            {(panel !== '账号设置' || dirty) && <div className="ga-actions">
+              {status}
+              <button type="button" className="ga-link" disabled={!!busy} onClick={() => {
+                if (!dirty || conflict) return reload();
+                if (window.confirm('放弃全部未保存的修改吗？')) reset(saved);
+              }}>{dirty && !conflict ? '撤销更改' : '刷新'}</button>
+              {submit}
+            </div>}
           </div>
-          <button type="button" className="ga-link ga-logout" disabled={!!busy} onClick={logout}>退出</button>
-        </div>
-      </header>
-      <fieldset className="ga-wrap ga-body" disabled={!!busy}>
-        <nav className="ga-tabs" aria-label="照片管理">
-          {panels.map((name, i) => <button type="button" key={name}
-            aria-current={panel === name ? 'page' : undefined} onClick={() => setPanel(name)}>
-            {name}<span>{[photos.length, hero.length, months.length][i]}</span>
-          </button>)}
-        </nav>
-        {!selected && feedback}
-        {panel === '照片库' && <>
-          <div className="ga-toolbar">
-            <div className="ga-filters">
-              {['全部', '已上架', '草稿'].map((name, i) => <button type="button" key={name}
-                aria-pressed={filter === name} onClick={() => setFilter(name)}>
-                {name} {[photos.length, published, photos.length - published][i]}
-              </button>)}
+        </header>
+        <fieldset className="ga-wrap ga-body" disabled={!!busy}>
+          {!selected && feedback}
+          {panel === '账号设置' && <AccountSettings username={username} dirty={dirty} busy={busy} onSubmit={changePassword} />}
+          {panel === '照片库' && <>
+            <div className="ga-toolbar">
+              <div className="ga-filters">
+                {['全部', '已上架', '草稿'].map((name, i) => <button type="button" key={name}
+                  aria-pressed={filter === name} onClick={() => setFilter(name)}>
+                  {name} {[photos.length, published, photos.length - published][i]}
+                </button>)}
+              </div>
+              <div className="ga-search">
+                <Icon name="搜索" />
+                <input type="search" aria-label="搜索照片" placeholder="搜索标题或日期"
+                  value={query} onChange={e => setQuery(e.target.value)} />
+              </div>
+              <input type="file" ref={fileInput} multiple accept={formats.join(',')} hidden
+                onChange={e => { upload(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+              <button type="button" className="ga-button ga-upload" onClick={() => {
+                if (dirty || conflict) return setError('请先保存更改或撤销修改，再上传照片。');
+                fileInput.current?.click();
+              }}><Icon name="上传" />上传照片</button>
             </div>
-            <input type="search" aria-label="搜索照片" placeholder="搜索标题或日期"
-              value={query} onChange={e => setQuery(e.target.value)} />
-            <input type="file" ref={fileInput} multiple accept={formats.join(',')} hidden
-              onChange={e => { upload(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
-            <button type="button" className="ga-button ga-upload" onClick={() => {
-              if (dirty || conflict) return setError('请先保存更改或撤销修改，再上传照片。');
-              fileInput.current?.click();
-            }}>＋ 上传照片</button>
-          </div>
-          <p className="ga-help">可多选 JPG、PNG、WebP，单张 ≤ 8 MiB。上传后存为草稿。草稿和下架照片仍可通过图片直链访问。</p>
-          <div className="ga-grid">
-            {visible.map(photo => {
-              const badges = uses(gallery, photo.id);
-              return <button type="button" key={photo.id} className="ga-tile"
-                onClick={() => openEditor(photo.id)}>
-                <img loading="lazy" src={photo.thumbSrc} alt="" style={{ objectPosition: photo.objectPosition }} />
-                {!photo.published && <em>草稿</em>}
-                {!!badges.length && <em>{badges[0]}{badges.length > 1 && ` +${badges.length - 1}`}</em>}
-                <span>{photo.caption || '未命名照片'}</span>
+            <p className="ga-help">可多选 JPG、PNG、WebP，单张 ≤ 8 MiB。上传后存为草稿。草稿和下架照片仍可通过图片直链访问。</p>
+            <div className="ga-grid">
+              {visible.map(photo => {
+                const badges = uses(gallery, photo.id);
+                return <button type="button" key={photo.id} className="ga-tile"
+                  onClick={() => openEditor(photo.id)}>
+                  <img loading="lazy" src={photo.thumbSrc} alt="" style={{ objectPosition: photo.objectPosition }} />
+                  {!photo.published && <em>草稿</em>}
+                  {!!badges.length && <em>{badges[0]}{badges.length > 1 && ` +${badges.length - 1}`}</em>}
+                  <span>{photo.caption || '未命名照片'}</span>
+                </button>;
+              })}
+            </div>
+            {!visible.length && <p className="ga-empty">{query ? '没有匹配的照片' : '这里还没有照片'}</p>}
+          </>}
+          {panel === '首页轮播' && <>
+            <div className="ga-row ga-toolbar">
+              <p>按以下顺序轮播，至少保留一张。</p>
+              <button type="button" className="ga-button ga-upload" disabled={published === hero.length}
+                onClick={() => setPicker({ slot: hero.length })}>＋ 添加照片</button>
+            </div>
+            <ol className="ga-hero">
+              {hero.map((id, slot) => {
+                const photo = photos.find(item => item.id === id)!;
+                return <li key={id}>
+                  <span>{slot + 1}</span>
+                  <img src={photo.thumbSrc} alt="" style={{ objectPosition: photo.objectPosition }} />
+                  <strong>{photo.caption}</strong>
+                  <div>
+                    <button type="button" disabled={!slot} onClick={() =>
+                      change({ ...gallery, hero: move(hero, slot, slot - 1) })}>上移</button>
+                    <button type="button" disabled={slot === hero.length - 1} onClick={() =>
+                      change({ ...gallery, hero: move(hero, slot, slot + 1) })}>下移</button>
+                    <button type="button" disabled={published === hero.length}
+                      onClick={() => setPicker({ slot })}>更换</button>
+                    <button type="button" disabled={hero.length === 1} onClick={() =>
+                      change({ ...gallery, hero: hero.filter(item => item !== id) })}>移除</button>
+                  </div>
+                </li>;
+              })}
+            </ol>
+          </>}
+          {panel === '时光轴封面' && <div className="ga-covers">
+            {months.map(month => {
+              const photo = photos.find(p => p.id === covers[month])!;
+              return <button type="button" key={month} className="ga-tile" onClick={() => setPicker({ month })}>
+                <img src={photo.gridSrc} alt="" style={{ objectPosition: photo.objectPosition }} />
+                <span>{photo.caption}</span>
+                <div className="ga-row"><strong>{month}</strong>更换封面</div>
               </button>;
             })}
-          </div>
-          {!visible.length && <p className="ga-empty">{query ? '没有匹配的照片' : '这里还没有照片'}</p>}
-        </>}
-        {panel === '首页轮播' && <>
-          <div className="ga-row ga-toolbar">
-            <p>按以下顺序轮播，至少保留一张。</p>
-            <button type="button" className="ga-button ga-upload" disabled={published === hero.length}
-              onClick={() => setPicker({ slot: hero.length })}>＋ 添加照片</button>
-          </div>
-          <ol className="ga-hero">
-            {hero.map((id, slot) => {
-              const photo = photos.find(item => item.id === id)!;
-              return <li key={id}>
-                <span>{slot + 1}</span>
-                <img src={photo.thumbSrc} alt="" style={{ objectPosition: photo.objectPosition }} />
-                <strong>{photo.caption}</strong>
-                <div>
-                  <button type="button" disabled={!slot} onClick={() =>
-                    change({ ...gallery, hero: move(hero, slot, slot - 1) })}>上移</button>
-                  <button type="button" disabled={slot === hero.length - 1} onClick={() =>
-                    change({ ...gallery, hero: move(hero, slot, slot + 1) })}>下移</button>
-                  <button type="button" disabled={published === hero.length}
-                    onClick={() => setPicker({ slot })}>更换</button>
-                  <button type="button" disabled={hero.length === 1} onClick={() =>
-                    change({ ...gallery, hero: hero.filter(item => item !== id) })}>移除</button>
-                </div>
-              </li>;
-            })}
-          </ol>
-        </>}
-        {panel === '时光轴封面' && <div className="ga-covers">
-          {months.map(month => {
-            const photo = photos.find(p => p.id === covers[month])!;
-            return <button type="button" key={month} className="ga-tile" onClick={() => setPicker({ month })}>
-              <img src={photo.gridSrc} alt="" style={{ objectPosition: photo.objectPosition }} />
-              <span>{photo.caption}</span>
-              <div className="ga-row"><strong>{month}</strong>更换封面</div>
-            </button>;
-          })}
-        </div>}
-      </fieldset>
+          </div>}
+        </fieldset>
+      </main>
       {picker && <PhotoPicker gallery={gallery} picker={picker} choose={choose}
         close={() => setPicker(undefined)} />}
       {selected && <Overlay title="编辑照片" close={() => { if (!busy) setEditing(undefined); }}>
@@ -475,6 +583,6 @@ export function GalleryAdmin() {
           </div>
         </footer>
       </Overlay>}
-    </main>
+    </div>
   );
 }

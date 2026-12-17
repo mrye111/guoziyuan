@@ -11,5 +11,8 @@ public/clips/*.mp4
 # 运行数据和站主密钥只放在项目外
 admin-token
 gallery-admin-key.txt
+gallery-admin-login.json
+local-login.json
+server/private/
 *.sqlite
 *.sqlite-*

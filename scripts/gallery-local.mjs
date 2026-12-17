@@ -1,12 +1,17 @@
-import { createReadStream, mkdtempSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { createReadStream, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // 本地管理操作与生产数据库隔离。Vite 构建时不启动服务。
 async function connect(server) {
-  const { createGalleryServer } = await import('../server/gallery.mjs');
+  const { createGalleryServer, initializeGalleryAccount } = await import('../server/gallery.mjs');
   const dataDir = mkdtempSync(join(tmpdir(), 'guoziyuan-gallery-'));
+  const account = { username: 'guoziyuan', password: randomBytes(18).toString('base64url') };
+  await initializeGalleryAccount(dataDir, account);
+  const loginFile = join(dataDir, 'local-login.json');
+  writeFileSync(loginFile, JSON.stringify(account, null, 2), { mode: 0o600, flag: 'wx' });
   const api = createGalleryServer({
     dataDir,
     seedPath: fileURLToPath(new URL('../server/gallery-seed.json', import.meta.url)),
@@ -40,7 +45,7 @@ async function connect(server) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     file.pipe(res);
   });
-  console.log(`本地照片管理密钥文件 ${join(dataDir, 'admin-token')}`);
+  console.log(`本次预览的照片管理账号和初始密码见 ${loginFile}`);
 }
 
 export const localGallery = {

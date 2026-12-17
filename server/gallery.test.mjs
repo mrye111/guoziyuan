@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import {
-  mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync,
+  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import sharp from 'sharp';
-import { createGalleryServer } from './gallery.mjs';
+import { createGalleryServer, initializeGalleryAccount } from './gallery.mjs';
 
-// 测试仅使用本机临时目录、随机回环端口、现场生成的独立密钥和纯色图片。
+// 测试仅使用本机临时目录、随机回环端口、一次性账号和纯色图片。
 const synthetic = sharp({ create: { width: 1800, height: 1200, channels: 3, background: '#395b80' } });
 const small = await synthetic.clone().resize(12, 8).webp().toBuffer();
 const seed = {
@@ -26,6 +27,8 @@ function fixture(t) {
   const root = realpathSync(tmpdir());
   const dir = mkdtempSync(join(root, 'gallery-test-'));
   const dataDir = join(dir, 'gallery');
+  const accountPath = join(dataDir, 'private', 'account.json');
+  const credentials = { username: 'gallery-test', password: randomBytes(20).toString('hex') };
   const photosDir = join(dir, 'photos');
   const seedPath = join(dir, 'seed.json');
   writeFileSync(seedPath, JSON.stringify(seed));
@@ -48,27 +51,37 @@ function fixture(t) {
     assert.ok(basename(path).startsWith('gallery-test-'));
     rmSync(path, { recursive: true, maxRetries: 3 });
   });
-  async function start() {
+  async function start(password = credentials.password) {
+    if (!existsSync(accountPath)) await initializeGalleryAccount(dataDir, credentials);
     server = createGalleryServer({ dataDir, seedPath, photosDir });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const origin = `http://127.0.0.1:${server.address().port}`;
-    const token = readFileSync(join(dataDir, 'admin-token'), 'utf8').trim();
     async function call(path = '', options = {}) {
       const response = await fetch(origin + '/api/gallery' + path, options);
       const data = response.status === 304 ? null : await response.json();
-      assert.ok(!JSON.stringify(data).includes(token), '响应泄露管理密钥');
+      assert.ok(!JSON.stringify(data).includes(password), '响应泄露密码');
       return { status: response.status, headers: response.headers, data };
     }
-    const headers = { Authorization: `Bearer ${token}`, Origin: origin };
+    const login = (input = credentials, extra = {}) => call('/login', {
+      headers: { Origin: origin, 'Content-Type': 'application/json', ...extra },
+      method: 'POST', body: JSON.stringify(input),
+    });
+    const signedIn = await login({ username: credentials.username, password });
+    assert.equal(signedIn.status, 200);
+    const headers = { Cookie: signedIn.headers.get('set-cookie').split(';')[0], Origin: origin };
+    const changePassword = (currentPassword, newPassword) => call('/password', {
+      method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
     const get = () => call('/admin', { headers });
     const put = data => call('/admin', {
       headers: { ...headers, 'Content-Type': 'application/json' }, method: 'PUT', body: JSON.stringify(data),
     });
     const upload = body => call('/upload', { method: 'POST', body, headers });
-    return { get, put, call, upload };
+    return { get, put, call, upload, headers, login, changePassword };
   }
-  return { start, close, seedPath, photosDir, dataDir, files: join(dataDir, 'files') };
+  return { start, close, seedPath, photosDir, dataDir, files: join(dataDir, 'files'), credentials, accountPath };
 }
 
 test('种子只在首次导入，重新打开保留已编辑顺序、来源和发布状态', async t => {
@@ -183,19 +196,95 @@ test('元数据错误、重复与缺失照片、图片路径变更、引用草�
   assert.deepEqual((await get()).data, state);
 });
 
-test('管理接口须有独立密钥，跨站请求和连续未授权操作被限制，公开接口仍可读', async t => {
-  const { call } = await fixture(t).start();
+test('旧密钥不能初始化账号或登录，并发初始化只写入一份带盐凭据', async t => {
+  const env = fixture(t);
+  const legacy = randomBytes(32).toString('hex');
+  mkdirSync(env.dataDir);
+  writeFileSync(join(env.dataDir, 'admin-token'), legacy);
+  assert.throws(() => createGalleryServer(env), /init-account/);
+  await assert.rejects(initializeGalleryAccount(env.dataDir, { ...env.credentials, password: 'short' }), { status: 422 });
+  assert.equal(existsSync(env.accountPath), false);
+  const writes = await Promise.allSettled([initializeGalleryAccount(env.dataDir, env.credentials),
+    initializeGalleryAccount(env.dataDir, env.credentials)]);
+  assert.equal(writes.filter(w => w.status === 'fulfilled').length, 1);
+  assert.equal(writes.find(w => w.status === 'rejected').reason.code, 'EEXIST');
+  const stored = readFileSync(env.accountPath, 'utf8');
+  assert.ok(!stored.includes(env.credentials.password));
+  assert.match(JSON.parse(stored).salt, /^[0-9a-f]{32}$/);
+  const { call } = await env.start();
+  assert.equal((await call('/admin', { headers: { Authorization: `Bearer ${legacy}` } })).status, 401);
+});
+
+test('管理接口需要会话，跨站请求和连续登录失败受限，公开接口仍可读', async t => {
+  const env = fixture(t);
+  const { call, login, headers } = await env.start();
   assert.equal((await call('/admin', { headers: { Origin: 'https://example.org' } })).status, 403);
   assert.equal((await call('', { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+  assert.equal((await login(env.credentials, { Origin: 'https://example.org' })).status, 403);
   assert.equal((await call('/admin')).status, 401);
+  assert.equal((await call('/session')).status, 401);
+  assert.equal((await call('/password', { method: 'PUT' })).status, 401);
   assert.equal((await call('/admin', { method: 'PUT', body: '{}' })).status, 401);
   assert.equal((await call('/upload', { method: 'POST', body: small })).status, 401);
-  await call('/admin');
-  await call('/admin');
-  const limited = await call('/admin');
+  const wrongUser = await login({ ...env.credentials, username: 'someone' });
+  assert.equal(wrongUser.status, 401);
+  assert.equal(wrongUser.headers.get('set-cookie'), null);
+  for (let i = 0; i < 4; i++) {
+    const wrongPassword = await login({ ...env.credentials, password: 'incorrect' });
+    assert.equal(wrongPassword.status, 401);
+    assert.deepEqual(wrongPassword.data, wrongUser.data);
+  }
+  const limited = await login();
   assert.equal(limited.status, 429);
   assert.ok(Number(limited.headers.get('retry-after')) > 0);
   assert.equal((await call()).status, 200);
+  assert.equal((await call('/session', { headers })).status, 200);
+});
+
+test('HTTPS 会话支持页面刷新、独立退出和过期，退出后原 Cookie 失效', async t => {
+  const env = fixture(t);
+  const { call, headers, login } = await env.start();
+  const result = await login(env.credentials, {
+    'X-Forwarded-Proto': 'https', Origin: headers.Origin.replace('http:', 'https:'),
+  });
+  const cookie = result.headers.get('set-cookie');
+  for (const flag of ['HttpOnly', 'SameSite=Strict', 'Path=/api/gallery/', 'Secure', 'Max-Age=28800']) {
+    assert.ok(cookie.split('; ').includes(flag), flag);
+  }
+  assert.equal(result.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(result.data, { username: env.credentials.username });
+  const other = { Cookie: cookie.split(';')[0] };
+  assert.deepEqual((await call('/session', { headers: other })).data, result.data);
+  const logout = await call('/logout', { headers: other, method: 'POST' });
+  assert.equal(logout.status, 200);
+  assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
+  assert.equal((await call('/admin', { headers: other })).status, 401);
+  assert.equal((await call('/session', { headers })).status, 200);
+  const future = Date.now() + 8 * 60 * 60 * 1000;
+  t.mock.method(Date, 'now', () => future);
+  assert.equal((await call('/admin', { headers })).status, 401);
+});
+
+test('改密须验证当前密码，并发改密仅一次生效，重启后新密码和原相册仍可使用', async t => {
+  const env = fixture(t);
+  const { call, get, login, changePassword } = await env.start();
+  const before = (await get()).data;
+  const other = { Cookie: (await login()).headers.get('set-cookie').split(';')[0] };
+  const { password } = env.credentials;
+  const next = randomBytes(24).toString('hex');
+  assert.equal((await changePassword('wrong', next)).status, 422);
+  assert.equal((await changePassword(password, 'short')).status, 422);
+  assert.equal((await changePassword(password, password)).status, 422);
+  const results = await Promise.all([changePassword(password, next), changePassword(password, next)]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 401]);
+  assert.match(results.find(r => r.status === 200).headers.get('set-cookie'), /Max-Age=0/);
+  assert.equal((await get()).status, 401);
+  assert.equal((await call('/session', { headers: other })).status, 401);
+  assert.equal((await login()).status, 401);
+  assert.ok(!readFileSync(env.accountPath, 'utf8').includes(next));
+  await env.close();
+  const restarted = await env.start(next);
+  assert.deepEqual((await restarted.get()).data, before);
 });
 
 test('上传校验拒绝无效内容与超限文件，WebP 草稿可正常写入', async t => {

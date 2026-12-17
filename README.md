@@ -35,11 +35,13 @@ npm run test:server  # 仅在回环地址运行后端防护回归
 
 ## 照片管理
 
-打开 `/admin.html`，使用站主独立密钥登录。`dev`、`preview`、`review` 启动时会输出本次本地测试密钥的文件路径。后台只在当前页面内存中使用密钥，刷新或退出后重新登录。
+打开 `/admin.html`，使用站主账号和密码登录。桌面左侧菜单可切换照片库、首页轮播、时光轴封面和账号设置，手机点左上角展开菜单。`dev`、`preview`、`review` 每次启动都会创建独立的测试账号，终端会提示 `local-login.json` 所在位置。
+
+登录会话有效期为 8 小时，刷新页面会恢复登录。退出使当前会话失效。在「账号设置」中输入当前密码和新密码，保存后所有设备都需要重新登录。新密码长度为 12 至 128 个字符。同一来源在 10 分钟内验证失败 5 次后将暂时限制登录。
 
 上传 JPG、PNG、WebP 后生成三档 WebP 草稿，单张上限 8 MiB、5000 万像素。在照片库中修改标题、出处和顺序，点「上架」后可选作首页轮播或月份封面。点击「保存更改」一次提交，访客刷新页面即可看到。下架前先替换已引用的封面，恢复时从草稿重新上架。下架会隐藏公开列表中的照片，已知图片直链仍可访问。展馆支持滑动、方向键切换和 Esc 关闭，整图保留原画幅。
 
-相册服务 `server/gallery.mjs` 监听 `127.0.0.1:8788`。首次启动从种子文件和三档图片初始化。后续以 `GALLERY_DIR` 下的 `private/gallery.sqlite` 为准，保存说明、排序、上下架状态和封面引用。Nginx 直接从 `files/` 提供独立图片地址。备份时暂停写入或使用 SQLite 在线备份，连同 `files/` 一起保存，单独保护 `admin-token`。
+相册服务 `server/gallery.mjs` 监听 `127.0.0.1:8788`。首次启动从种子文件和三档图片初始化。后续以 `GALLERY_DIR` 下的 `private/gallery.sqlite` 为准，保存说明、排序、上下架状态和封面引用。Nginx 直接从 `files/` 提供独立图片地址。备份时暂停写入或使用 SQLite 在线备份，连同 `files/` 一起保存。`private/account.json` 保存账号与加盐密码哈希，仅服务账号可访问。
 
 ## 直播、回放与高能切片
 
@@ -76,8 +78,8 @@ npm run test:server  # 仅在回环地址运行后端防护回归
 GitHub Actions 部署前端。相册服务独立部署，首次上线时先准备三档种子图片，再启用服务和反向代理。
 
 1. 在 `/opt/guoziyuan/gallery-app` 放置 `package.json`、`package-lock.json`、`server/gallery.mjs`、`server/gallery-seed.json`，运行 `npm ci --omit=dev --legacy-peer-deps --include=optional`。
-2. 为服务账号创建可写的 `/opt/guoziyuan/gallery`。将独立随机密钥存为 `admin-token`，仅属主可读写。服务首次启动时也可自动生成。确保 Nginx 可读取 `files/`。
-3. 将 `server/guoziyuan-gallery.service` 安装至 `/etc/systemd/system/`，运行 `systemctl daemon-reload` 和 `systemctl enable --now guoziyuan-gallery`。更新服务代码或轮换密钥后重启该服务。
+2. 为服务账号创建可写的 `/opt/guoziyuan/gallery`，确保 Nginx 可读取 `files/`。首次部署或从旧版升级时，以服务账号执行 `node server/gallery.mjs --init-account`，通过标准输入传入含 `username`、`password` 的 JSON。账号允许 3 至 48 位字母、数字、点、下划线和连字符。已有账号时初始化会中止。
+3. 将 `server/guoziyuan-gallery.service` 安装至 `/etc/systemd/system/`，运行 `systemctl daemon-reload` 和 `systemctl enable --now guoziyuan-gallery`。更新服务代码后重启该服务，重启会使已有登录会话失效。
 4. 将 `server/guoziyuan-gallery.conf` 安装到 `/etc/nginx/`，在站点的 `server` 块内引入 `include /etc/nginx/guoziyuan-gallery.conf;`。运行 `nginx -t` 通过后重载，验证 `/api/gallery` 和返回的图片地址。
 
 ## 边界

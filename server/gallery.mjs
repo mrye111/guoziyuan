@@ -1,6 +1,6 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import {
-  chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
+  chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync,
   renameSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
@@ -8,12 +8,17 @@ import { isIP } from 'node:net';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import sharp from 'sharp';
 
 const MAX_IMAGE = 8 * 1024 * 1024;
 const MAX_JSON = 2 * 1024 * 1024;
+const MAX_CREDENTIALS = 4096;
 const MAX_PIXELS = 50_000_000;
 const MINUTE = 60_000;
+const SESSION_SECONDS = 8 * 60 * 60;
+const USERNAME = /^[a-zA-Z0-9_.-]{3,48}$/;
+const scryptAsync = promisify(scrypt);
 const sizes = { src: 'screen', gridSrc: 'grid', thumbSrc: 'thumbs' };
 
 class RequestError extends Error {
@@ -227,7 +232,7 @@ async function decodeImage(bytes) {
   }
 }
 
-async function upload(bytes, dataDir, album) {
+async function upload(bytes, dataDir, add) {
   const { data, info } = await decodeImage(bytes);
   const image = sharp(data, { raw: info });
   const id = `photo-${randomBytes(16).toString('hex')}`;
@@ -239,7 +244,7 @@ async function upload(bytes, dataDir, album) {
     await image.clone().resize(480, 480, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 84 }).toFile(join(temp, 'thumbs.webp'));
     chmodSync(temp, 0o755);
-    return album.add(id, temp);
+    return add(id, temp);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
@@ -249,12 +254,127 @@ function digest(value) {
   return createHash('sha256').update(value).digest();
 }
 
-function adminHash(dataDir) {
-  const path = join(dataDir, 'admin-token');
-  if (!existsSync(path)) writeFileSync(path, randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 });
-  const key = readFileSync(path, 'utf8').trim();
-  if (!/^[\x21-\x7e]{32,256}$/.test(key)) throw new Error('请设置独立的强随机相册管理密钥');
-  return digest(key);
+function derivePassword(password, salt) {
+  return scryptAsync(password, Buffer.from(salt, 'hex'), 32, {
+    N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024,
+  });
+}
+
+async function makeAccount(username, password) {
+  check(typeof username === 'string' && USERNAME.test(username), '账号需填写 3 至 48 位字母、数字、点、下划线或连字符');
+  check(typeof password === 'string' && password.trim() && !/[\u0000-\u001f\u007f]/.test(password)
+    && [...password].length >= 12 && [...password].length <= 128, '密码需填写 12 至 128 个字符');
+  check(username !== password, '密码不能与账号相同');
+  const salt = randomBytes(16).toString('hex');
+  const hash = await derivePassword(password, salt);
+  return { username, salt, hash: hash.toString('hex') };
+}
+
+function storeAccount(path, account, initialize = false) {
+  const temp = `${path}.${randomBytes(12).toString('hex')}`;
+  try {
+    writeFileSync(temp, JSON.stringify(account), { flag: 'wx', mode: 0o600, flush: true });
+    // 首次初始化只允许创建，两个初始化进程并行时也不会覆盖已有账号。
+    if (initialize) linkSync(temp, path);
+    else renameSync(temp, path);
+  } finally {
+    rmSync(temp, { force: true });
+  }
+}
+
+export async function initializeGalleryAccount(dataDir, input) {
+  const account = await makeAccount(input?.username, input?.password);
+  mkdirSync(dataDir, { recursive: true });
+  mkdirSync(join(dataDir, 'private'), { recursive: true, mode: 0o700 });
+  storeAccount(join(dataDir, 'private', 'account.json'), account, true);
+}
+
+function readAccount(path) {
+  if (!existsSync(path)) throw new Error('请先通过 --init-account 初始化相册管理账号');
+  const account = JSON.parse(readFileSync(path, 'utf8'));
+  if (typeof account?.username !== 'string' || !USERNAME.test(account.username)
+    || !/^[a-f0-9]{32}$/.test(account.salt) || !/^[a-f0-9]{64}$/.test(account.hash)) {
+    throw new Error('相册管理账号数据无效');
+  }
+  return account;
+}
+
+function sessionId(req) {
+  return /(?:^|;\s*)gzy_gallery=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
+}
+
+function setSession(req, res, id) {
+  const secure = req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
+  res.setHeader('Set-Cookie', `gzy_gallery=${id}; Path=/api/gallery/; HttpOnly; SameSite=Strict; Max-Age=${
+    id ? SESSION_SECONDS : 0}${secure ? '; Secure' : ''}`);
+}
+
+function galleryAuth(dataDir) {
+  const path = join(dataDir, 'private', 'account.json');
+  let account = readAccount(path);
+  const failures = quota(5, 10 * MINUTE);
+  const sessions = new Map();
+  let checking = 0;
+
+  function requireSession(req) {
+    const id = sessionId(req);
+    if (!(sessions.get(id) > Date.now())) {
+      sessions.delete(id);
+      throw new RequestError(401, '请先登录照片管理后台');
+    }
+    return { username: account.username };
+  }
+
+  function logout(req, res) {
+    sessions.delete(sessionId(req));
+    setSession(req, res, '');
+    return { ok: true };
+  }
+
+  async function authenticate(req, res, ip, changingPassword) {
+    failures(ip, res, false);
+    const input = await readJson(req, MAX_CREDENTIALS);
+    if (checking >= 2) {
+      res.setHeader('Retry-After', '1');
+      throw new RequestError(429, '登录请求较多，请稍后重试');
+    }
+    checking++;
+    try {
+      const current = account;
+      const username = changingPassword ? current.username : input?.username;
+      const password = changingPassword ? input?.currentPassword : input?.password;
+      const hash = await derivePassword(typeof password === 'string' ? password : '', current.salt);
+      if (changingPassword) requireSession(req);
+      const usernameMatches = timingSafeEqual(digest(typeof username === 'string' ? username : ''), digest(current.username));
+      if (!timingSafeEqual(hash, Buffer.from(current.hash, 'hex')) || !usernameMatches || current !== account) {
+        failures(ip, res);
+        if (changingPassword) throw new RequestError(422, '当前密码不正确');
+        throw new RequestError(401, '账号或密码不正确');
+      }
+      if (changingPassword) {
+        check(input.newPassword !== password, '新密码不能与当前密码相同');
+        const next = await makeAccount(username, input.newPassword);
+        // 哈希期间另一个会话可能已改密，也可能发生退出或过期。
+        requireSession(req);
+        storeAccount(path, next);
+        account = next;
+        sessions.clear();
+        return logout(req, res);
+      }
+      const now = Date.now();
+      sessions.delete(sessionId(req));
+      for (const [id, expires] of sessions) if (expires <= now) sessions.delete(id);
+      if (sessions.size >= 16) sessions.delete(sessions.keys().next().value);
+      const id = randomBytes(32).toString('hex');
+      sessions.set(id, now + SESSION_SECONDS * 1000);
+      setSession(req, res, id);
+      return { username };
+    } finally {
+      checking--;
+    }
+  }
+
+  return { requireSession, logout, authenticate };
 }
 
 // Nginx 在回环连接上覆盖 X-Real-IP 和 X-Forwarded-Proto，并保留浏览器请求的 Host。
@@ -289,7 +409,7 @@ function quota(limit, duration) {
 }
 
 async function body(req, limit) {
-  const tooBig = new RequestError(413, limit === MAX_IMAGE ? '图片超过 8 MiB 上限' : '相册信息超过 2 MiB 上限');
+  const tooBig = new RequestError(413, limit === MAX_IMAGE ? '图片超过 8 MiB 上限' : '提交内容超过大小上限');
   if (Number(req.headers['content-length']) > limit) throw tooBig;
   const chunks = [];
   let size = 0;
@@ -301,17 +421,27 @@ async function body(req, limit) {
   return Buffer.concat(chunks, size);
 }
 
+async function readJson(req, limit) {
+  if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) {
+    throw new RequestError(415, '请使用 JSON 提交');
+  }
+  const bytes = await body(req, limit);
+  try {
+    return JSON.parse(bytes.toString('utf8'));
+  } catch {
+    throw new RequestError(400, '请提交有效的 JSON');
+  }
+}
+
 function send(res, status, value) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(value));
 }
 
 export function createGalleryServer({ dataDir, seedPath, photosDir }) {
-  mkdirSync(dataDir, { recursive: true });
-  const secret = adminHash(dataDir);
+  const auth = galleryAuth(dataDir);
   const album = openAlbum(dataDir, seedPath, photosDir);
   const requests = quota(180, MINUTE);
-  const failures = quota(5, 10 * MINUTE);
   const uploads = quota(30, MINUTE);
   let processing = 0;
 
@@ -337,36 +467,42 @@ export function createGalleryServer({ dataDir, seedPath, photosDir }) {
       if (tags.includes(etag) || tags.includes('*')) return res.writeHead(304).end();
       return send(res, 200, gallery);
     }
+    if (path === '/api/gallery/login' && req.method === 'POST') {
+      return send(res, 200, await auth.authenticate(req, res, ip, false));
+    }
+    if (path === '/api/gallery/logout' && req.method === 'POST') {
+      return send(res, 200, auth.logout(req, res));
+    }
+    if (path === '/api/gallery/session' && req.method === 'GET') {
+      return send(res, 200, auth.requireSession(req));
+    }
+    if (path === '/api/gallery/password' && req.method === 'PUT') {
+      auth.requireSession(req);
+      return send(res, 200, await auth.authenticate(req, res, ip, true));
+    }
     const admin = path === '/api/gallery/admin';
     const adding = path === '/api/gallery/upload' && req.method === 'POST';
     if (!adding && !(admin && ['GET', 'PUT'].includes(req.method))) {
       throw new RequestError(404, '相册接口不存在');
     }
-    failures(ip, res, false);
-    const token = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? '';
-    if (!timingSafeEqual(digest(token), secret)) {
-      failures(ip, res);
-      throw new RequestError(401, '管理密钥无效，请重新登录');
-    }
+    auth.requireSession(req);
     if (req.method === 'GET') return send(res, 200, view(album.read(), true));
     if (adding) {
       uploads(ip, res);
       if (processing >= 2) throw new RequestError(503, '照片处理中，请稍后重试');
       processing++;
       try {
-        const next = await upload(await body(req, MAX_IMAGE), dataDir, album);
+        const next = await upload(await body(req, MAX_IMAGE), dataDir, (id, temp) => {
+          auth.requireSession(req);
+          return album.add(id, temp);
+        });
         return send(res, 201, view(next, true));
       } finally {
         processing--;
       }
     }
-    const bytes = await body(req, MAX_JSON);
-    let input;
-    try {
-      input = JSON.parse(bytes.toString('utf8'));
-    } catch {
-      throw new RequestError(400, '请提交有效的相册 JSON');
-    }
+    const input = await readJson(req, MAX_JSON);
+    auth.requireSession(req);
     return send(res, 200, view(album.replace(input), true));
   }
 
@@ -389,12 +525,24 @@ export function createGalleryServer({ dataDir, seedPath, photosDir }) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const server = createGalleryServer({
-    dataDir: process.env.GALLERY_DIR || '/opt/guoziyuan/gallery',
-    seedPath: process.env.GALLERY_SEED || fileURLToPath(new URL('./gallery-seed.json', import.meta.url)),
-    photosDir: process.env.GALLERY_PHOTOS || fileURLToPath(new URL('../public/photos', import.meta.url)),
-  });
-  server.listen(Number(process.env.PORT || 8788), '127.0.0.1', () => {
-    console.log(`相册服务已在回环端口 ${server.address().port} 启动`);
-  });
+  const dataDir = process.env.GALLERY_DIR || '/opt/guoziyuan/gallery';
+  if (process.argv[2] === '--init-account') {
+    try {
+      await initializeGalleryAccount(dataDir, JSON.parse(readFileSync(0, 'utf8').replace(/^\uFEFF/, '')));
+      console.log('相册管理账号已创建');
+    } catch (error) {
+      if (error.code === 'EEXIST') console.error('相册管理账号已存在');
+      else console.error(error instanceof RequestError ? error.message : '无法初始化相册管理账号');
+      process.exitCode = 1;
+    }
+  } else {
+    const server = createGalleryServer({
+      dataDir,
+      seedPath: process.env.GALLERY_SEED || fileURLToPath(new URL('./gallery-seed.json', import.meta.url)),
+      photosDir: process.env.GALLERY_PHOTOS || fileURLToPath(new URL('../public/photos', import.meta.url)),
+    });
+    server.listen(Number(process.env.PORT || 8788), '127.0.0.1', () => {
+      console.log(`相册服务已在回环端口 ${server.address().port} 启动`);
+    });
+  }
 }
