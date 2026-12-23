@@ -17,10 +17,16 @@ import {
 import { createStarEffects } from './effects.js';
 import { createSantaSystem } from './santa.js';
 import { createChristmasDecor } from './christmas.js';
+import { createPortraitParticles } from './portrait.js';
 
 const TREE_COUNT = PERF.treeCount;
 const SEA_COUNT = PERF.seaCount;
 const PHOTO_SIZES = [0.64, 0.38, 0.54, 0.42, 0.60, 0.36, 0.48, 0.58, 0.40, 0.46];
+
+// 圣诞树正式出现前，先播放主播粒子肖像序幕
+const PORTRAIT_DUR = 5.0;
+const PORTRAIT_DISSOLVE_START = 3.25;
+const TREE_INTRO_OFFSET = PORTRAIT_DUR;
 
 // 开场三幕舒缓节奏参数（总计约 11 秒）
 const SEA_DUR = 3.8;      // 银河从漩涡中心慢慢绽开耗时
@@ -59,6 +65,7 @@ export function createStarlightScene(container, onPhotoClick) {
 
   const root = new THREE.Group();
   scene.add(root);
+  const portrait = createPortraitParticles(scene, { pixelRatio: PERF.dpr, mobile: PERF.mobile });
 
   const starTex = createNeedleStarTexture();
   const effects = createStarEffects(root, scene, starTex);
@@ -173,7 +180,7 @@ export function createStarlightScene(container, onPhotoClick) {
 
       const cardGroup = new THREE.Group();
       cardGroup.position.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
-      cardGroup.scale.setScalar(introTime >= LEAD_END ? 1.0 : 0.001);
+      cardGroup.scale.setScalar(introTime - TREE_INTRO_OFFSET >= LEAD_END ? 1.0 : 0.001);
 
       const rimMat = new THREE.MeshBasicMaterial({ map: realFrameTex, transparent: true, alphaTest: 0.03, depthWrite: false });
       const rimMesh = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), rimMat);
@@ -234,6 +241,7 @@ export function createStarlightScene(container, onPhotoClick) {
   function replayIntro() {
     introTime = 0;
     introLandedBurst = false;
+    root.visible = false;
     treeMat.uniforms.uGrow.value = 0;
     treeMat.uniforms.uSweep.value = 0;
     seaMat.uniforms.uSeaReveal.value = 0;
@@ -298,8 +306,8 @@ export function createStarlightScene(container, onPhotoClick) {
     ribbon2.visible = isTree;
     veil.group.visible = isTree;
     polaris.group.visible = isTree;
-    if (!isTree && introTime < LEAD_END) {
-      introTime = LEAD_END + 1.5;
+    if (!isTree && introTime - TREE_INTRO_OFFSET < LEAD_END) {
+      introTime = TREE_INTRO_OFFSET + LEAD_END + 1.5;
       treeMat.uniforms.uGrow.value = 1;
       seaMat.uniforms.uSeaReveal.value = 1;
       effects.updateLeadStar(1, false, 0, false);
@@ -387,6 +395,21 @@ export function createStarlightScene(container, onPhotoClick) {
     const dt = Math.min(clock.getDelta(), 0.05);
     const elapsed = clock.elapsedTime;
     introTime += dt;
+    const treeTime = introTime - TREE_INTRO_OFFSET;
+
+    portrait.update(elapsed, THREE.MathUtils.clamp(
+      (introTime - PORTRAIT_DISSOLVE_START) / (PORTRAIT_DUR - PORTRAIT_DISSOLVE_START),
+      0,
+      1,
+    ));
+
+    if (treeTime < 0) {
+      root.visible = false;
+      if (composer) composer.render();
+      else renderer.render(scene, camera);
+      return;
+    }
+    root.visible = true;
 
     treeMat.uniforms.uTime.value = elapsed;
     treeMat.uniforms.uBeat.value = ctrl.beat;
@@ -396,16 +419,16 @@ export function createStarlightScene(container, onPhotoClick) {
     seaMat.uniforms.uTreble.value = ctrl.treble;
 
     // 1. 银河星海从容旋转绽开（0 ~ 3.8s）
-    const seaRaw = Math.min(1, introTime / SEA_DUR);
+    const seaRaw = Math.min(1, treeTime / SEA_DUR);
     seaMat.uniforms.uSeaReveal.value = seaRaw * seaRaw * (3 - 2 * seaRaw);
 
     // 2. 领航星优雅缓慢螺旋上升（1.6s ~ 9.4s）→ 落定树顶碎钻北极星绽放
     let grow = 0, starOpacity = 0, starScale = 0.001;
-    if (introTime < LEAD_START) {
-      const pre = Math.max(0, (introTime - 0.8) / (LEAD_START - 0.8));
+    if (treeTime < LEAD_START) {
+      const pre = Math.max(0, (treeTime - 0.8) / (LEAD_START - 0.8));
       effects.updateLeadStar(0, pre > 0.01, pre, pre > 0.5 && Math.random() < 0.35);
-    } else if (introTime < LEAD_END) {
-      const p = (introTime - LEAD_START) / LEAD_DUR;
+    } else if (treeTime < LEAD_END) {
+      const p = (treeTime - LEAD_START) / LEAD_DUR;
       grow = 0.25 * p + 0.75 * (0.5 - 0.5 * Math.cos(p * Math.PI));
       treeMat.uniforms.uGrow.value = grow;
       ribbonGeo1.setDrawRange(0, Math.floor(grow * 421));
@@ -416,7 +439,7 @@ export function createStarlightScene(container, onPhotoClick) {
       treeMat.uniforms.uGrow.value = 1.0;
       ribbonGeo1.setDrawRange(0, 421);
       ribbonGeo2.setDrawRange(0, 421);
-      const after = introTime - LEAD_END;
+      const after = treeTime - LEAD_END;
       if (!introLandedBurst && activeShape === 'tree') {
         introLandedBurst = true;
         effects.emitSparkBurst(0, TREE_BASE_Y + TREE_HEIGHT + 0.52, 0, 95, 1.65, 0.3);
@@ -441,7 +464,7 @@ export function createStarlightScene(container, onPhotoClick) {
     decor.update(dt, elapsed, grow, activeShape === 'tree', ctrl.beat);
 
     // 缓缓优雅自转
-    if (ctrl.autoSpin) ctrl.targetRotY += dt * (introTime < LEAD_END ? 0.12 : 0.16);
+    if (ctrl.autoSpin) ctrl.targetRotY += dt * (treeTime < LEAD_END ? 0.12 : 0.16);
     ctrl.rotY += (ctrl.targetRotY - ctrl.rotY) * 0.08;
     ctrl.rotX += (ctrl.targetRotX - ctrl.rotX) * 0.08;
     ctrl.zoom += (ctrl.targetZoom - ctrl.zoom) * 0.08;
