@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), localGallery],
   base: './',
   build: {
-    rollupOptions: { input: ['index.html', 'admin.html'] },
+    rollupOptions: { input: ['index.html', 'admin.html', 'christmas.html'] },
   },
   server: {
     proxy: {

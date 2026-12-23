@@ -4,10 +4,10 @@ import { AccountSettings, AdminBrand, AdminLogin, Icon } from './AdminAccount';
 import './GalleryAdmin.css';
 
 type Source = NonNullable<Photo['source']>;
-type Panel = '照片库' | '首页轮播' | '时光轴封面' | '账号设置';
+type Panel = typeof panels[number];
 type Session = { username: string };
 type Picker = { month: string } | { slot: number };
-const panels: Panel[] = ['照片库', '首页轮播', '时光轴封面', '账号设置'];
+const panels = ['照片库', '首页轮播', '时光轴封面', '账号设置'] as const;
 const formats = ['image/jpeg', 'image/png', 'image/webp'];
 
 class GalleryError extends Error {
@@ -436,7 +436,7 @@ export function GalleryAdmin() {
               window.scrollTo({ top: 0, behavior: 'instant' });
             }}>
             <Icon name={name} />{name}
-            {name !== '账号设置' && <span>{[photos.length, hero.length, months.length][i]}</span>}
+            {i < 3 && <span>{[photos.length, hero.length, months.length][i]}</span>}
           </button>
         ))}
       </nav>
@@ -462,7 +462,7 @@ export function GalleryAdmin() {
             {mobile && <button type="button" className="ga-menu" aria-label="打开菜单"
               aria-haspopup="dialog" onClick={() => drawer.current?.showModal()}><Icon name="菜单" /></button>}
             <h1>{panel}</h1>
-            {(panel !== '账号设置' || dirty) && <div className="ga-actions">
+            {(panels.indexOf(panel) < 3 || dirty) && <div className="ga-actions">
               {status}
               <button type="button" className="ga-link" disabled={!!busy} onClick={() => {
                 if (!dirty || conflict) return reload();

@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#040b1c" />
+  <meta name="description" content="星钻圣诞树 · Three.js 3D粒子圣诞树、MediaPipe 双手手势互动、回忆照片与 3→2→1 解锁「鎏金星河 · 圣夜织梦」黑金终章" />
+  <title>Merry Christmas · 星钻圣诞树</title>
+  <link rel="icon" type="image/png" href="./assets/favicon.png" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/",
+        "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container" aria-label="3D 星钻圣诞树画布"></div>
+
+  <!-- 顶部居中 B款大师长尾飘逸体 · 轻弧环星 -->
+  <header class="top-header" id="topHeader">
+    <svg class="arc-title-svg" viewBox="0 0 640 112" aria-label="Merry Christmas">
+      <defs>
+        <path id="merryArcPath" d="M 42,102 Q 320,16 598,102" fill="none" />
+        <linearGradient id="merryArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#ffffff" />
+          <stop offset="50%" id="arcStopMid" stop-color="#b7e4ff" />
+          <stop offset="100%" stop-color="#ffffff" />
+        </linearGradient>
+      </defs>
+      <text class="arc-title-text" fill="url(#merryArcGrad)" text-anchor="middle">
+        <textPath href="#merryArcPath" startOffset="50%">Merry Christmas</textPath>
+      </text>
+    </svg>
+    <p class="sub-title" id="statusHint">轻点星空放星花 · 轻拖旋转星海 · 👍召唤圣诞老人 · ☝️左雨右花上极光 · 3→2→1手势解锁终章</p>
+  </header>
+
+  <!-- 右侧可收起极简拉手（默认收起侧边栏，把纯净星空还给画面） -->
+  <button class="dock-tab" id="toggleUiBtn" title="展开或收起控制侧边栏 (H)">✦ 菜单</button>
+
+  <!-- 底部极简悬浮微光圆钮 -->
+  <nav class="bottom-bar" id="bottomBar" aria-label="快捷控制">
+    <button class="orb-btn" id="replayBtn" title="重播星星螺旋点亮动画 (R)">✦</button>
+    <button class="orb-btn active" data-shape-quick="tree" title="星钻圣诞树">▲</button>
+    <button class="orb-btn" data-shape-quick="ring" title="璀璨星环">◎</button>
+    <button class="orb-btn" data-shape-quick="nebula" title="散落星云">✧</button>
+    <button class="orb-btn" id="quickRainBtn" title="天降钻石银河雨">☄</button>
+    <button class="orb-btn" id="quickCelebrateBtn" title="一键圣诞狂欢盛典">🎄</button>
+    <button class="orb-btn finale-orb" id="quickFinaleBtn" title="黑金终章：鎏金星河（已解锁）" hidden>👑</button>
+    <button class="orb-btn" id="quickPhotoBtn" title="抽一张回忆照片">◈</button>
+  </nav>
+
+  <!-- 右侧可收起透明侧边抽屉（默认收起） -->
+  <aside class="dock ui-hidden" id="controlDock">
+    <div class="dock-head">
+      <span class="dock-title">星海控制台</span>
+      <button class="dock-close" id="closeDockBtn" title="收起侧边栏">收起 ❯</button>
+    </div>
+    <div class="dock-section">
+      <div class="dock-label">星海主题</div>
+      <div class="pill-grid" id="themeGroup">
+        <button class="pill active" data-theme="silver">星海银钻</button>
+        <button class="pill" data-theme="champagne">香槟金钻</button>
+        <button class="pill" data-theme="rose">玫瑰粉钻</button>
+        <button class="pill" data-theme="emerald">祖母绿夜</button>
+      </div>
+    </div>
+
+    <div class="dock-section">
+      <div class="dock-label">粒子形态</div>
+      <div class="pill-grid" id="shapeGroup">
+        <button class="pill active" data-shape="tree">星钻圣诞树</button>
+        <button class="pill" data-shape="ring">璀璨星环</button>
+        <button class="pill" data-shape="galaxy">银河漩涡</button>
+        <button class="pill" data-shape="nebula">散落星云</button>
+      </div>
+    </div>
+
+    <div class="dock-section">
+      <div class="dock-label">仪式与彩蛋</div>
+      <div class="action-col">
+        <button class="action-btn" id="celebrateBtn">🎄 圣诞狂欢盛典（🤟我爱你）</button>
+        <button class="action-btn finale-lock-btn locked" id="finaleBtn">🔒 鎏金终章：3→2→1手势解锁</button>
+        <button class="action-btn" id="heartBtn">💖 绽放星钻爱心（双手比心）</button>
+        <button class="action-btn" id="replayDockBtn">↺ 重播星星点亮</button>
+        <button class="action-btn" id="rainBtn">☄ 钻石银河雨（☝️左滑）</button>
+        <button class="action-btn" id="auroraBtn">🌌 极光星潮升空（☝️上滑）</button>
+        <button class="action-btn" id="santaBtn">🎅 圣诞老人洒礼物（👍点赞）</button>
+        <button class="action-btn" id="wishBtn">★ 放飞许愿星（🙏合十）</button>
+        <button class="action-btn" id="fireworkBtn">✺ 盛大四层烟花（☝️右滑/✌️比耶）</button>
+        <button class="action-btn active" id="togglePhotosBtn">◈ 记忆星片：开</button>
+        <button class="action-btn" id="randomPhotoBtn">❖ 抽一张回忆照片</button>
+        <label class="action-btn file-btn">
+          ＋ 添加回忆照片（可多选）
+          <input type="file" id="photoFileInput" accept="image/*" multiple hidden />
+        </label>
+        <button class="action-btn" id="clearPhotosBtn" hidden>✕ 清空网页导入照片</button>
+        <button class="action-btn" id="musicBtn">♪ 八音盒律动：关</button>
+        <button class="action-btn" id="liveListenBtn">🎙 联动网易云/外放：关</button>
+        <button class="action-btn" id="tabAudioBtn">🖥 捕获网页音频（耳机）</button>
+        <label class="action-btn file-btn">
+          ♫ 换本地音乐
+          <input type="file" id="musicFileInput" accept="audio/*" hidden />
+        </label>
+        <button class="action-btn" id="gestureBtn">✋ 手势控制：关</button>
+        <details class="gesture-cheat">
+          <summary>📖 全部 14 种单/双手手势速查</summary>
+          <div class="gesture-cheat-body">
+            <div><b>3️⃣→✌️→☝️ 倒计时</b>：解锁「鎏金星河」黑金终章</div>
+            <div><b>✊ 握拳</b>：聚拢成树 / 挂回照片 / 退出终章</div>
+            <div><b>🖐 张手</b>：散开星云 · 移掌旋树</div>
+            <div><b>👌 OK 捏合</b>：召唤 / 切换回忆照片</div>
+            <div><b>✌️ 比耶</b>：四层星环五彩烟花</div>
+            <div><b>👍 点赞</b>：召唤圣诞老人洒礼物</div>
+            <div><b>👎 倒赞</b>：开关八音盒音乐律动</div>
+            <div><b>🤟 我爱你</b>：一键圣诞狂欢盛典</div>
+            <div><b>🤙 666</b>：轮换四大星海主题</div>
+            <div><b>3️⃣ 三指</b>：轮换四大粒子形态</div>
+            <div><b>☝️ 单指</b>：左雨 · 右烟花 · 上极光</div>
+            <div><b>💖 双手比心</b>：3D 粉金碎钻爱心祝福</div>
+            <div><b>🙏 双手合十</b>：放飞许愿流星炸烟花</div>
+            <div><b>🙌 双手拉合</b>：实时放大 / 缩小星树</div>
+          </div>
+        </details>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 摄像头手势预览窗 -->
+  <div class="cam-box" id="camBox" hidden>
+    <video id="webcam" autoplay playsinline muted></video>
+    <div class="cam-tag" id="gestureTag">手势准备中…</div>
+  </div>
+
+  <!-- 放飞许愿星浮层 -->
+  <div class="modal-mask" id="wishModal" hidden>
+    <div class="wish-card">
+      <h3>写下一颗许愿星</h3>
+      <p class="wish-tip">写完点放飞，它会化成一颗碎钻流星盘旋升上树顶绽放。</p>
+      <textarea id="wishInput" rows="3" maxlength="80" placeholder="写下今晚的小心愿…"></textarea>
+      <div class="wish-actions">
+        <button class="ghost-btn" id="wishCancelBtn">取消</button>
+        <button class="primary-btn" id="wishSendBtn">放飞到树顶 ★</button>
+      </div>
+      <div class="wish-wall" id="wishWall"></div>
+    </div>
+  </div>
+
+  <!-- 高定满钻雪花相框双面浮层（透明镂空实体钻框 + 无反光原色高清照片 + 360° 旋飞） -->
+  <div class="modal-mask photo-mask" id="photoModal" hidden>
+    <div class="polaroid-stage" id="polaroidStage">
+      <div class="polaroid-card" id="polaroidCard">
+        <!-- 正面：内窗高清无反光照片 + 实体满钻雪花透明相框叠加 -->
+        <div class="polaroid-face polaroid-front">
+          <div class="frame-window" id="polaroidWindow">
+            <img class="window-blur-bg" id="polaroidBgImg" alt="" aria-hidden="true" />
+            <img class="window-photo" id="polaroidImg" alt="回忆照片" />
+          </div>
+          <img class="diamond-frame-png" src="./assets/diamond-frame.png" alt="" aria-hidden="true" />
+          <span class="frame-glint g-crown" aria-hidden="true"></span>
+          <span class="frame-glint g-tl" aria-hidden="true"></span>
+          <span class="frame-glint g-r" aria-hidden="true"></span>
+          <span class="frame-glint g-br" aria-hidden="true"></span>
+        </div>
+        <!-- 背面：满钻雪花相框 + 小猫咪手绘奶油便签纸（自适应内窗，随时敲字自动保存） -->
+        <div class="polaroid-face polaroid-back">
+          <div class="frame-window back-paper">
+            <img class="note-paper-bg" src="./assets/note-paper.png" alt="" aria-hidden="true" />
+            <div class="note-content">
+              <div class="back-head">
+                <span id="polaroidBackTitle">✦ 回忆 #1 手记</span>
+                <button class="mini-btn" id="flipBackBtn">翻回照片 ↻</button>
+              </div>
+              <textarea id="photoNoteInput" placeholder="点这里写下这张照片背后的一句悄悄话，写完自动保存…"></textarea>
+              <div class="back-foot">
+                <span id="noteSavedTip">写完自动保存</span>
+              </div>
+            </div>
+          </div>
+          <img class="diamond-frame-png" src="./assets/diamond-frame.png" alt="" aria-hidden="true" />
+        </div>
+      </div>
+
+      <div class="polaroid-meta">
+        <span id="polaroidTitle">✦ 回忆 #1</span>
+        <span class="polaroid-hint">轻点照片翻面写手记</span>
+      </div>
+
+      <div class="polaroid-nav">
+        <button class="nav-btn" id="prevPhotoBtn">← 上一张</button>
+        <button class="nav-btn" id="flipPhotoBtn">↻ 翻面写手记</button>
+        <button class="nav-btn" id="fitPhotoBtn" title="切换满框铺满或完整原图">⤢ 完整图</button>
+        <button class="nav-btn" id="nextPhotoBtn">下一张 →</button>
+        <button class="nav-btn close-btn" id="closePhotoBtn">✕ 挂回树梢</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 双手比心浪漫圣诞祝福浮层（SVG 粉金粒子小爱心，全平台不缺字） -->
+  <div class="heart-banner" id="heartWishBanner" aria-live="polite">
+    <span class="heart-banner-orn" aria-hidden="true">
+      <span class="heart-banner-star">✦</span>
+      <svg class="particle-heart-svg" viewBox="0 0 40 40" width="32" height="32" role="img" aria-label="粒子小爱心">
+        <defs>
+          <radialGradient id="pHeartGlow" cx="50%" cy="48%" r="50%">
+            <stop offset="0%" stop-color="#ff9fd2" stop-opacity="0.42" />
+            <stop offset="65%" stop-color="#ff7abf" stop-opacity="0.1" />
+            <stop offset="100%" stop-color="#ff7abf" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+        <circle cx="20" cy="20" r="18" fill="url(#pHeartGlow)" />
+        <circle cx="20" cy="15" r="1.55" fill="#fff5fb" class="ph-tw" />
+        <circle cx="20.5" cy="13.1" r="0.95" fill="#ff9fd2" />
+        <circle cx="23.6" cy="9.9" r="1.2" fill="#ffe2a6" />
+        <circle cx="28.7" cy="9.5" r="1.55" fill="#ffb8e0" />
+        <circle cx="32.8" cy="13.2" r="1.2" fill="#fff5fb" class="ph-tw" />
+        <circle cx="32.8" cy="18.6" r="0.95" fill="#ff9fd2" />
+        <circle cx="28.7" cy="23.8" r="1.55" fill="#ffe2a6" />
+        <circle cx="23.6" cy="28.3" r="0.95" fill="#ffb8e0" />
+        <circle cx="20.5" cy="32" r="1.2" fill="#fff5fb" class="ph-tw" />
+        <circle cx="20" cy="33.5" r="1.55" fill="#ff9fd2" />
+        <circle cx="19.5" cy="32" r="1.2" fill="#ffe2a6" />
+        <circle cx="16.4" cy="28.3" r="0.95" fill="#ffb8e0" />
+        <circle cx="11.3" cy="23.8" r="1.55" fill="#fff5fb" class="ph-tw" />
+        <circle cx="7.2" cy="18.6" r="0.95" fill="#ff9fd2" />
+        <circle cx="7.2" cy="13.2" r="1.2" fill="#ffe2a6" />
+        <circle cx="11.3" cy="9.5" r="1.55" fill="#ffb8e0" />
+        <circle cx="16.4" cy="9.9" r="1.2" fill="#fff5fb" class="ph-tw" />
+        <circle cx="19.5" cy="13.1" r="0.95" fill="#ff9fd2" />
+        <circle cx="14.2" cy="15.4" r="0.9" fill="#ffe8b8" />
+        <circle cx="25.8" cy="15.4" r="0.9" fill="#ffe8b8" />
+        <circle cx="16.8" cy="21.0" r="0.85" fill="#ffc4e5" class="ph-tw" />
+        <circle cx="23.2" cy="21.0" r="0.85" fill="#ffc4e5" />
+        <circle cx="20.0" cy="18.8" r="1.15" fill="#ffffff" class="ph-tw" />
+        <circle cx="20.0" cy="25.2" r="0.9" fill="#ff9fd2" />
+      </svg>
+      <span class="heart-banner-star">✦</span>
+    </span>
+    <p class="heart-banner-text" id="heartBannerText"></p>
+  </div>
+
+  <!-- 3→2→1 特殊手势解锁进度指示 -->
+  <div class="countdown-hud" id="countdownHud" hidden aria-live="polite">
+    <span class="cd-label">✦ 终章暗号</span>
+    <span class="cd-step" data-cd="3">3</span>
+    <span class="cd-arrow">›</span>
+    <span class="cd-step" data-cd="2">2</span>
+    <span class="cd-arrow">›</span>
+    <span class="cd-step" data-cd="1">1</span>
+  </div>
+
+  <!-- 隐藏黑金终章：鎏金星河 · 圣夜织梦（需 3→2→1 特殊手势解锁） -->
+  <div class="bgf-overlay" id="blackGoldOverlay" hidden>
+    <div class="bgf-stage" id="bgfStage">
+      <div class="bgf-overlay-text">
+        <div class="bgf-title-block">
+          <div class="bgf-eyebrow" id="bgfEyebrow">WINTER SYMPHONY · 2026</div>
+          <div class="bgf-headline" id="bgfLine1">鎏金星河</div>
+          <div class="bgf-headline" id="bgfLine2">圣夜织梦</div>
+          <div class="bgf-rule" id="bgfRule"></div>
+          <div class="bgf-sub" id="bgfSub">MERRY CHRISTMAS</div>
+        </div>
+        <div class="bgf-tag-bottom" id="bgfTag">CRYSTAL GOLD · 3D PARTICLE EDITION</div>
+      </div>
+    </div>
+    <div class="bgf-hud">
+      <button class="bgf-ctrl-btn" id="bgfPlayBtn">🔊 点击开启音乐并重播</button>
+      <button class="bgf-ctrl-btn bgf-close-btn" id="bgfCloseBtn" title="返回星钻圣诞树 (Esc / ✊握拳)">✕ 返回星钻圣诞树</button>
+    </div>
+    <audio id="bgfBgm" preload="none"></audio>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script type="module" src="./js/interact.js"></script>
+</body>
+</html>

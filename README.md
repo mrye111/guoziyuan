@@ -35,7 +35,7 @@ npm run test:server  # 仅在回环地址运行后端防护回归
 
 ## 照片管理
 
-打开 `/admin.html`，使用站主账号和密码登录。桌面左侧菜单可切换照片库、首页轮播、时光轴封面和账号设置，手机点左上角展开菜单。`dev`、`preview`、`review` 每次启动都会创建独立的测试账号，终端会提示 `local-login.json` 所在位置。
+打开 `/admin.html`，使用站主账号和密码登录。桌面左侧菜单可切换照片库、首页轮播、时光轴封面和账号设置，手机点左上角展开菜单。`dev`、`preview`、`review` 每次启动都会创建独立的测试账号与数据库，终端会提示 `local-login.json` 所在位置。
 
 登录会话有效期为 8 小时，刷新页面会恢复登录。退出使当前会话失效。在「账号设置」中输入当前密码和新密码，保存后所有设备都需要重新登录。新密码长度为 12 至 128 个字符。同一来源在 10 分钟内验证失败 5 次后将暂时限制登录。
 
@@ -81,7 +81,7 @@ npm run test:server  # 仅在回环地址运行后端防护回归
 
 GitHub Actions 部署前端。相册服务独立部署，首次上线时先准备三档种子图片，再启用服务和反向代理。
 
-1. 在 `/opt/guoziyuan/gallery-app` 放置 `package.json`、`package-lock.json`、`server/gallery.mjs`、`server/gallery-seed.json`，运行 `npm ci --omit=dev --legacy-peer-deps --include=optional`。
+1. 在 `/opt/guoziyuan/gallery-app` 放置 `package.json`、`package-lock.json`、`server/gallery.mjs`、`server/gallery-seed.json` 和用于查重的 `public/memes/`，运行 `npm ci --omit=dev --legacy-peer-deps --include=optional`。同步更新独立表情包服务的 `server/meme-api.mjs` 并重启该服务。
 2. 为服务账号创建可写的 `/opt/guoziyuan/gallery`，确保 Nginx 可读取 `files/`。首次部署或从旧版升级时，以服务账号执行 `node server/gallery.mjs --init-account`，通过标准输入传入含 `username`、`password` 的 JSON。账号允许 3 至 48 位字母、数字、点、下划线和连字符。已有账号时初始化会中止。
 3. 将 `server/guoziyuan-gallery.service` 安装至 `/etc/systemd/system/`，运行 `systemctl daemon-reload` 和 `systemctl enable --now guoziyuan-gallery`。更新服务代码后重启该服务，重启会使已有登录会话失效。
 4. 将 `server/guoziyuan-gallery.conf` 安装到 `/etc/nginx/`，在站点的 `server` 块内引入 `include /etc/nginx/guoziyuan-gallery.conf;`。运行 `nginx -t` 通过后重载，验证 `/api/gallery` 和返回的图片地址。

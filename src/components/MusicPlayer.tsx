@@ -62,7 +62,8 @@ export function MusicPlayer({ videoOpen }: { videoOpen: boolean }) {
   const [duration, setDuration] = useState(0);
 
   useEffect(() => {
-    audio.current!.volume = volume;
+    const song = audio.current!;
+    song.volume = volume;
   }, [volume]);
 
   useEffect(() => {
@@ -100,7 +101,7 @@ export function MusicPlayer({ videoOpen }: { videoOpen: boolean }) {
   // 视频和切到后台只暂时让出声音，保留暂停前的进度及用户选择。
   useEffect(() => {
     const song = audio.current!;
-    if (!enabled || videoOpen) return;
+    if (!enabled || videoOpen) { song.pause(); return; }
     const pause = () => song.pause();
     const sync = () => {
       if (document.hidden) pause();
@@ -114,7 +115,6 @@ export function MusicPlayer({ videoOpen }: { videoOpen: boolean }) {
       document.removeEventListener('visibilitychange', sync);
       window.removeEventListener('pagehide', pause);
       window.removeEventListener('pageshow', sync);
-      pause();
     };
   }, [enabled, videoOpen]);
 
