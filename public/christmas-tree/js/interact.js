@@ -486,9 +486,18 @@ $('fireworkBtn').addEventListener('click', () => {
 });
 
 // 5. 音乐律动（三合一：八音盒 / 联动网易云外放实时收音 / 捕获网页内录音频 / 本地音频）
-let audioCtx = null, analyser = null, audioEl = null, liveStream = null, liveSource = null;
+const DEFAULT_TRACK_URL = './assets/last-christmas-ariana-grande.mp3';
+const DEFAULT_TRACK_LABEL = 'Last Christmas · Ariana Grande';
+let audioCtx = null, analyser = null, audioEl = new Audio(DEFAULT_TRACK_URL), liveStream = null, liveSource = null;
+let audioElementSource = null;
+let audioObjectUrl = null;
+let currentTrackLabel = DEFAULT_TRACK_LABEL;
 let audioMode = 'off'; // 'off' | 'box' | 'file' | 'mic' | 'tab'
 let boxTimer = null;
+
+audioEl.loop = true;
+audioEl.preload = 'auto';
+audioEl.setAttribute('playsinline', '');
 
 const BOX_NOTES = [
   [523.25, 261.63], [659.25, 0], [783.99, 329.63], [659.25, 0],
@@ -501,7 +510,57 @@ const simEnergy = { bass: 0, mid: 0, treble: 0 };
 
 async function ensureAudioCtx() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  if (audioCtx.state === 'suspended') await audioCtx.resume();
+  if (audioCtx.state === 'suspended') {
+    try { await audioCtx.resume(); } catch {}
+  }
+}
+
+function connectAudioElement() {
+  if (!audioCtx || !audioEl || audioElementSource || audioCtx.state !== 'running') return;
+  audioElementSource = audioCtx.createMediaElementSource(audioEl);
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  analyser.smoothingTimeConstant = 0.72;
+  audioElementSource.connect(analyser);
+  analyser.connect(audioCtx.destination);
+}
+
+function removeTrackUnlockListeners() {
+  window.removeEventListener('pointerdown', unlockDefaultTrack, true);
+  window.removeEventListener('keydown', unlockDefaultTrack, true);
+}
+
+async function startAudioTrack(label = currentTrackLabel) {
+  if (!audioEl) return false;
+  await ensureAudioCtx();
+  // Web Audio stays disconnected while autoplay is being attempted with a suspended context.
+  // That keeps the media element audible when the browser allows direct autoplay.
+  connectAudioElement();
+  try {
+    await audioEl.play();
+  } catch {
+    return false;
+  }
+  currentTrackLabel = label;
+  audioMode = 'file';
+  $('musicBtn').textContent = `♪ ${label}：开`;
+  $('musicBtn').classList.add('active');
+  removeTrackUnlockListeners();
+  return true;
+}
+
+async function unlockDefaultTrack(e) {
+  if (e?.type === 'pointerdown' && e.target.closest?.('#musicBtn')) return;
+  removeTrackUnlockListeners();
+  if (audioMode === 'off') {
+    const started = await startAudioTrack(DEFAULT_TRACK_LABEL);
+    if (started) showToast('Last Christmas · Ariana Grande 已开始播放 ♪');
+  }
+}
+
+function installTrackUnlockListeners() {
+  window.addEventListener('pointerdown', unlockDefaultTrack, true);
+  window.addEventListener('keydown', unlockDefaultTrack, true);
 }
 
 function stopAllAudio() {
@@ -511,7 +570,7 @@ function stopAllAudio() {
   if (liveStream) { liveStream.getTracks().forEach((t) => t.stop()); liveStream = null; }
   audioMode = 'off';
   simEnergy.bass = simEnergy.mid = simEnergy.treble = 0;
-  $('musicBtn').textContent = '♪ 八音盒律动：关';
+  $('musicBtn').textContent = `♪ ${currentTrackLabel}：关`;
   $('musicBtn').classList.remove('active');
   $('liveListenBtn').textContent = '🎙 联动网易云/外放：关';
   $('liveListenBtn').classList.remove('active');
@@ -541,15 +600,21 @@ function playBoxNote() {
 
 $('musicBtn').addEventListener('click', async () => {
   if (audioMode === 'box' || audioMode === 'file') { stopAllAudio(); return; }
-  await ensureAudioCtx();
-  stopAllAudio();
   if (audioEl) {
-    audioMode = 'file';
-    await audioEl.play();
-    $('musicBtn').textContent = '♪ 本地音乐律动：开';
+    const started = await startAudioTrack(currentTrackLabel);
+    if (started) {
+      showToast(`${currentTrackLabel} 已开始播放 ♪`);
+      return;
+    }
+    showToast('歌曲暂时无法播放，已切换八音盒律动');
+    await ensureAudioCtx();
+    audioMode = 'box';
+    playBoxNote();
+    boxTimer = setInterval(playBoxNote, 560);
+    $('musicBtn').textContent = '♪ 八音盒律动：开';
     $('musicBtn').classList.add('active');
-    showToast('外围银河海浪正随本地音乐律动 ♪');
   } else {
+    await ensureAudioCtx();
     audioMode = 'box';
     playBoxNote();
     boxTimer = setInterval(playBoxNote, 560);
@@ -616,19 +681,31 @@ $('musicFileInput').addEventListener('change', async (e) => {
   if (!file) return;
   await ensureAudioCtx();
   stopAllAudio();
-  if (audioEl) { audioEl.pause(); URL.revokeObjectURL(audioEl.src); }
-  audioEl = new Audio(URL.createObjectURL(file));
+  if (audioEl) {
+    audioEl.pause();
+    if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
+  }
+  if (audioElementSource) {
+    try { audioElementSource.disconnect(); } catch {}
+  }
+  audioObjectUrl = URL.createObjectURL(file);
+  audioEl = new Audio(audioObjectUrl);
   audioEl.loop = true;
-  const src = audioCtx.createMediaElementSource(audioEl);
-  analyser = audioCtx.createAnalyser();
-  analyser.fftSize = 256;
-  analyser.smoothingTimeConstant = 0.72;
-  src.connect(analyser); analyser.connect(audioCtx.destination);
-  await audioEl.play();
-  audioMode = 'file';
-  $('musicBtn').textContent = '♪ 本地音乐律动：开';
-  $('musicBtn').classList.add('active');
-  showToast(`已载入：${file.name} ♪`);
+  audioEl.preload = 'auto';
+  currentTrackLabel = file.name;
+  audioElementSource = null;
+  const started = await startAudioTrack(currentTrackLabel);
+  if (started) showToast(`已载入：${file.name} ♪`);
+});
+
+void startAudioTrack(DEFAULT_TRACK_LABEL).then((started) => {
+  if (!started) {
+    $('musicBtn').textContent = '♪ Last Christmas：点击开启';
+    installTrackUnlockListeners();
+    setTimeout(() => {
+      if (audioMode === 'off') showToast('点击页面开启 Last Christmas · Ariana Grande ♪');
+    }, 900);
+  }
 });
 
 const freqData = new Uint8Array(128);
