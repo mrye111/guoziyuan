@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const PORTRAIT_URL = new URL('../assets/portrait-host.webp', import.meta.url).href;
+const PORTRAIT_URL = new URL('../assets/portrait-host-small.webp', import.meta.url).href;
 
 const PORTRAIT_VERT = `
   attribute float aSize;
@@ -89,6 +89,7 @@ export function createPortraitParticles(scene, { pixelRatio = 1, mobile = false 
 
   const image = new Image();
   image.decoding = 'async';
+  image.fetchPriority = 'high';
   image.onload = () => {
     const sampleWidth = mobile ? 82 : 128;
     const sampleHeight = Math.max(1, Math.round(sampleWidth * image.naturalHeight / image.naturalWidth));
