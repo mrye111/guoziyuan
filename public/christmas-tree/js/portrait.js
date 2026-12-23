@@ -3,7 +3,6 @@ import * as THREE from 'three';
 const PORTRAIT_URL = new URL('../assets/portrait-host.webp', import.meta.url).href;
 
 const PORTRAIT_VERT = `
-  attribute vec3 color;
   attribute float aSize;
   attribute float aSeed;
   attribute float aSide;
