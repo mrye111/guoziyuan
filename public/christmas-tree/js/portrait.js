@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const PORTRAIT_URL = new URL('../assets/portrait-host.png', import.meta.url).href;
+const PORTRAIT_URL = new URL('../assets/portrait-host.webp', import.meta.url).href;
 
 const PORTRAIT_VERT = `
   attribute vec3 color;

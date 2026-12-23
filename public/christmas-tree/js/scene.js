@@ -395,6 +395,10 @@ export function createStarlightScene(container, onPhotoClick) {
     const dt = Math.min(clock.getDelta(), 0.05);
     const elapsed = clock.elapsedTime;
     introTime += dt;
+    // 资源尚未解码完成时停在序幕末端，避免圣诞树抢先出现而肖像还没准备好
+    if (!portrait.ready && !portrait.failed) {
+      introTime = Math.min(introTime, PORTRAIT_DUR - 0.2);
+    }
     const treeTime = introTime - TREE_INTRO_OFFSET;
 
     portrait.update(elapsed, THREE.MathUtils.clamp(
